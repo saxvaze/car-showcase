@@ -52,6 +52,7 @@ export class App {
       toMaps: () => this.go('maps'), toGarage: () => this.go('garage'), drive: () => void this.enter(), resume: () => this.go(this.city && this.mode === 'menu' ? 'drive' : this.mode), quit: () => this.go('garage'), menu: () => this.go('menu'),
       quality: (q) => this.setQuality(q), volume: (v) => { this.sound.volume = v; keep.set('volume', String(v)); }, camera: (name) => { if (name === 'cinema') this.setFilm(true); else { this.setFilm(false); this.cam.mode = name as CameraMode; } },
     });
+    for (const m of MAPS) this.ui.mapPicture(m.id, `${import.meta.env.BASE_URL}${m.id}.jpg`);
     const { input } = this, driving = (fn: () => void) => () => { if (this.mode === 'drive') fn(); };
     input.enabled = false; this.sound.volume = savedVolume();
     input.on('camera', driving(() => { if (this.film) this.setFilm(false); else this.cam.next(); })); input.on('cinema', driving(() => this.setFilm(!this.film))); input.on('lights', driving(() => { this.lamps = !this.lamps; }));

@@ -8,10 +8,12 @@ export interface GarageShot {
   /** How far a hand may turn it: degrees either side, lowest and highest `up`, nearest and farthest. */ limits: { side: number; up: [number, number]; far: [number, number] };
   /** Goes round with the table instead of watching the car turn. */ tied: boolean;
 }
-export type GarageView = 'whole' | 'front' | 'side' | 'fins' | 'wheel' | 'cabin';
+export type GarageView = 'title' | 'whole' | 'front' | 'side' | 'fins' | 'wheel' | 'cabin';
 /** Everything is aimed a little low, so that the car stands above the lines of text at the foot of the screen. */
 export const garageShots: Record<GarageView, GarageShot> = {
-  whole: { to: [0.05, 0.42, 0], angle: 221, up: 5.2, far: 8.5, fov: 32, tied: false, limits: { side: 180, up: [1, 32], far: [5.4, 9] } },
+  /** Behind the name of the game, which stands at the foot of the screen. */
+  title: { to: [0.05, 0.02, 0], angle: 221, up: 6.4, far: 8.7, fov: 32, tied: false, limits: { side: 180, up: [1, 32], far: [5.4, 9] } },
+  whole: { to: [0.05, 0.3, 0], angle: 221, up: 5.2, far: 8.5, fov: 32, tied: false, limits: { side: 180, up: [1, 32], far: [5.4, 9] } },
   front: { to: [0, 0.52, -1.9], angle: 193, up: 3, far: 5.2, fov: 30, tied: true, limits: { side: 55, up: [0.5, 26], far: [3, 7] } },
   side: { to: [0, 0.42, 0.25], angle: 270, up: 2.6, far: 8.9, fov: 30, tied: true, limits: { side: 40, up: [0.5, 24], far: [5.5, 9.2] } },
   fins: { to: [-0.35, 0.72, 2.45], angle: -33, up: 6, far: 4, fov: 30, tied: true, limits: { side: 50, up: [0.5, 34], far: [2.2, 6] } },
@@ -26,7 +28,7 @@ const OPENING: Place = { x: 0.2, y: 0.62, z: -1.4, a: 196 * RAD, up: 1.5 * RAD, 
 
 /** The camera of the showroom. `facing` is how far the table has turned, so that "front" is where the grille is. */
 export class GarageCamera {
-  view: GarageView = 'whole';
+  view: GarageView = 'title';
   private from: Place; private now: Place = { ...OPENING }; private t = 0; private long = 11; private clock = 0; private idle = 0;
   /** What the hand added, and how fast it still glides. */
   private side = 0; private up = 0; private zoomed = 1; private wish = 1; private vSide = 0; private vUp = 0; private drift = 0;
