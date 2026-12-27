@@ -13,9 +13,9 @@ export const panel = (strip: number, piece: number) => SKIRT + (((strip % PANELS
 export interface Frame3 { tall: number; female: boolean; /** Arm angle from hanging straight down. */ spread: number; at: Record<Bone, V3>; upper: number; fore: number; thigh: number; shin: number; ankle: number; hipX: number; shoulder: number; /** Size of the head against the drawing it is made from. */ skull: number; hand: number }
 
 export function frame(tall: number, female: boolean, o: { shoulder?: number; hip?: number; skull?: number; hand?: number; stoop?: number } = {}): Frame3 {
-  const k = tall / 1.75, X = (o.shoulder ?? (female ? 0.158 : 0.182)) * k, hipX = (o.hip ?? 0.088) * k, spread = 0.42, bend = 0.16, upper = 0.292 * k, fore = 0.252 * k, st = o.stoop ?? 0;
+  const k = tall / 1.75, X = (o.shoulder ?? (female ? 0.152 : 0.172)) * k, hipX = (o.hip ?? 0.088) * k, spread = 0.42, bend = 0.16, upper = 0.292 * k, fore = 0.252 * k, st = o.stoop ?? 0;
   const at = {} as Record<Bone, V3>, y = (v: number) => v * k;
-  at.pelvis = [0, y(0.955), 0]; at.spine = [0, y(1.07), 0.012 * k]; at.chest = [0, y(1.225), 0.018 * k]; at.neck = [0, y(1.468), 0.022 * k - st * 0.4]; at.head = [0, y(1.548), 0.004 * k - st];
+  at.pelvis = [0, y(0.955), 0]; at.spine = [0, y(1.07), 0.012 * k]; at.chest = [0, y(1.225), 0.018 * k]; at.neck = [0, y(1.468), 0.022 * k - st * 0.4]; at.head = [0, y(1.535), 0.002 * k - st];
   for (const [s, L] of [[-1, 'L'], [1, 'R']] as const) {
     const put = (n: string, p: V3) => { at[(n.replace('*', L)) as Bone] = p; };
     const sh: V3 = [s * X, y(1.392), 0.014 * k - st * 0.3], el: V3 = [sh[0] + s * Math.sin(spread) * upper, sh[1] - Math.cos(spread) * upper, sh[2] - 0.004];
@@ -27,7 +27,7 @@ export function frame(tall: number, female: boolean, o: { shoulder?: number; hip
   at.phone = [...at.handR]; at.prop = [...at.pelvis]; at.pack = [...at.chest];
   for (const n of ['scarf0', 'scarf1', 'scarf2'] as const) at[n] = [...at.chest];
   const d = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  return { tall, female, spread, at, upper: d(at.armL, at.elbowL), fore: d(at.elbowL, at.handL), thigh: d(at.thighL, at.kneeL), shin: d(at.kneeL, at.footL), ankle: at.footL[1], hipX, shoulder: X, skull: o.skull ?? (female ? 0.945 : 1), hand: o.hand ?? (female ? 0.9 : 1) };
+  return { tall, female, spread, at, upper: d(at.armL, at.elbowL), fore: d(at.elbowL, at.handL), thigh: d(at.thighL, at.kneeL), shin: d(at.kneeL, at.footL), ankle: at.footL[1], hipX, shoulder: X, skull: o.skull ?? (female ? 1 : 1.03), hand: o.hand ?? (female ? 0.9 : 1) };
 }
 
 /** Who hangs on whom. Bones of the skirt, the hair and so on are moved by springs, not by their parent. */

@@ -3,6 +3,10 @@ import { BLOCKS, CROSSINGS, KERB, WATER_X, kerbAt } from '../src/city/plan';
 import { rng } from '../src/core/math';
 import type { Obstacle } from '../src/core/types';
 import { ankleOf, stand, walk, type Legs } from '../src/people/gait';
+import { BONES } from '../src/people/bones';
+import { CAST } from '../src/people/cast';
+import { Person, type Habit } from '../src/people/person';
+import { Bones } from '../src/people/rig';
 import { Crowd, PATHS, avoid, dodge, laneOf, mayCross, outOf, reactTo, redFor, crossPace, zebraLong, type Reaction } from '../src/people/rules';
 
 const inWall = (x: number, z: number) => BLOCKS.some((b) => b.kind === 'lots' && x > b.inner.x0 - 0.2 && x < b.inner.x1 + 0.2 && z > b.inner.z0 - 0.2 && z < b.inner.z1 + 0.2);
@@ -71,4 +75,21 @@ describe('feet', () => {
   it('never go through the ground, never jump, never get left behind', () => { const o = run((t) => Math.min(1.25, t), () => 0, 12); expect(o.low).toBeGreaterThan(-0.004); expect(o.jump).toBeLessThan(0.1); expect(o.reach).toBeLessThan(0.62); });
   it('hold through stopping, turning on the spot and starting again', () => { const o = run((t) => (t < 4 ? 1.1 : t < 8 ? Math.max(0, 1.1 - (t - 4) * 1.7) : Math.min(1, (t - 8) * 1.6)), (t) => (t > 5.5 && t < 6.5 ? 1.8 : 0), 13); expect(o.slide).toBeLessThan(1e-9); expect(o.both).toBe(0); expect(o.jump).toBeLessThan(0.12); expect(o.reach).toBeLessThan(0.62); });
   it('follow round a corner', () => { const o = run(() => 1.15, (t) => (t > 2 && t < 3.2 ? 1.3 : 0), 6); expect(o.slide).toBeLessThan(1e-9); expect(o.reach).toBeLessThan(0.62); });
+});
+
+describe('bodies', () => {
+  const still = () => ({ x: 0, z: 0, yaw: 0, vx: 0, vz: 0, spin: 0 }), out = new Float32Array(BONES * 12);
+  it('hold together in every pose, with the feet where the walk puts them', () => {
+    for (const k of CAST) { const bones = new Bones(k.frame, k.hang, k.thigh); for (const [i, habit] of (['free', 'pockets', 'one', 'strap', 'umbrella'] as Habit[]).entries()) for (const act of ['none', 'photo', 'video', 'point', 'wave', 'talk'] as const) {
+      const b = still(), p = new Person(k, bones, 1, habit, 7 + i, b, () => KERB); let far = 0, low = 9, jump = 0, was: number[] | null = null;
+      for (let t = 0; t < 7; t += 1 / 60) {
+        const v = act === 'none' ? Math.min(1.2, t) : 0; b.vz = -v; b.z -= v / 60; if (Math.abs(t - 1) < 0.008 && act !== 'none') { p.doing.look = [2, 0.9, -8]; p.doing.turn = 1; p.begin(act, 5.4); } p.move(b, 1 / 60); p.body.write(out, 0); expect(out.every(Number.isFinite)).toBe(true);
+        for (const [f, n] of [[p.gait.L, 'footL'], [p.gait.R, 'footR']] as const) { const a = ankleOf(f, p.legs), q = p.body.spot(n); far = Math.max(far, Math.hypot(a[0] - q[0], a[1] - q[1], a[2] - q[2])); }
+        for (const n of ['handL', 'handR', 'chest'] as const) low = Math.min(low, p.body.spot(n)[1]); const h = [...p.body.spot('handR'), ...p.body.spot('handL')]; if (was && t > 0.1) jump = Math.max(jump, Math.hypot(h[0] - was[0], h[1] - was[1], h[2] - was[2]), Math.hypot(h[3] - was[3], h[4] - was[4], h[5] - was[5])); was = h;
+      }
+      expect(far, `${k.id} ${habit} ${act} feet`).toBeLessThan(0.02); expect(low).toBeGreaterThan(0.5); expect(jump, `${k.id} ${habit} ${act} hands`).toBeLessThan(0.09);
+    } }
+  });
+  it('lift the telephone to the eyes and look at the car', () => { for (const k of CAST) { const b = still(), p = new Person(k, new Bones(k.frame, k.hang, k.thigh), 1, 'pockets', 9, b, () => KERB); p.doing.look = [0, 0.9, -8]; p.doing.turn = 1; p.begin('photo', 6); for (let t = 0; t < 2.3; t += 1 / 60) p.move(b, 1 / 60); const eye = p.body.spot('head', [0, 0.086, -0.07]), at = p.pose.phone.at; expect(p.pose.phone.on).toBe(1); expect(Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2])).toBeLessThan(0.45); expect(at[2]).toBeLessThan(eye[2] - 0.2); expect(p.phoneUp).toBeGreaterThan(0.95); const h = p.body.spot('handR'); expect(Math.hypot(h[0] - at[0], h[1] - at[1], h[2] - at[2])).toBeLessThan(0.14); } });
+  it('have elbows beside them, not behind, with the hands in the pockets', () => { for (const k of CAST) { const b = still(), p = new Person(k, new Bones(k.frame, k.hang, k.thigh), 1, 'pockets', 9, b, () => KERB); for (let t = 0; t < 2; t += 1 / 60) p.move(b, 1 / 60); const e = p.body.spot('elbowR'), s = p.body.spot('armR'), h = p.body.spot('handR'); expect(e[2] - s[2]).toBeLessThan(0.23); expect(e[1]).toBeLessThan(s[1] - 0.1); expect(Math.abs(h[0] - p.body.spot('pelvis')[0])).toBeLessThan(0.24); } });
 });

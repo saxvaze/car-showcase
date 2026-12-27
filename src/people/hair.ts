@@ -9,10 +9,10 @@ type Head = { sdf: Field; skin: (t: number, u: number) => V3 };
 const swing = (from: number, to: number) => (p: V3): Weights => { const t = clamp((from - p[1]) / (from - to), 0, 1) * 3, w: Weights = [[B.head, Math.max(0, 1 - t)]]; for (let i = 0; i < 3; i++) w.push([B[`hair${i}` as 'hair0'], Math.max(0, 1 - Math.abs(t - i - 1))]); return w; };
 
 /** Loose waves to the shoulder, parted on her left. */
-export function waves(cut: Cut, fr: Frame3, h: Head, wide = 78) {
-  const body = (p: V3) => smin(rod(p[0], p[1], p[2], [0, -100, -12], [0, -175, -18], wide * 0.92, wide), egg(p[0], p[1], p[2], 0, -268, -22, 200, 78, 92), 30), part = (k: number) => lerp(0.86, 2.0, k);
+export function waves(cut: Cut, fr: Frame3, h: Head, wide = 112) {
+  const body = (p: V3) => smin(rod(p[0], p[1], p[2], [0, -100, -12], [0, -175, -18], wide * 0.92, wide), egg(p[0], p[1], p[2], 0, -272, -18, 212, 90, 128), 30), part = (k: number) => lerp(0.86, 2.0, k);
   const grow = (o: { n: number; seed: number; lift: [number, number]; long: [number, number]; wide: [number, number]; group?: number }): Locks => ({
-    count: o.n, seed: o.seed, body, parts: 14, hug: 0.55, group: o.group, skin: swing(-60, -240),
+    count: o.n, seed: o.seed, body, parts: 15, hug: 0.55, group: o.group, skin: swing(-60, -240),
     root: (i, r) => { const k = i / o.n, right = r.chance(0.56); return { turn: (right ? 0.02 : -0.5) + (right ? 1 : -1) * 0.12 + r.range(-0.05, 0.05), up: part(k ** 0.9) + r.range(-0.05, 0.05), long: r.range(...o.long) * (right ? 1.04 : 0.94), wide: r.range(...o.wide), lift: r.range(...o.lift) }; },
     flow: (p, _d, s, _q, i) => {
       const side = p[0] > -16 ? 1 : -1, over = smooth(0, 60, p[1]) * smooth(80, 48, Math.abs(p[0])), w = s * 0.031 + i * 1.7;
@@ -21,10 +21,12 @@ export function waves(cut: Cut, fr: Frame3, h: Head, wide = 78) {
       return [side * (over * 1.15 + front * 0.95) + (1 - over) * Math.sin(w) * 0.34 - side * 0.12 * smooth(-90, -170, p[1]), -0.5 - (1 - over) * 0.75, -front * 0.95 + (1 - over) * Math.cos(w) * 0.26 + 0.1 * (1 - front) * smooth(-60, -150, p[1])];
     },
   });
-  locks(cut, fr, h, grow({ n: 84, seed: 5, lift: [8, 13], long: [340, 400], wide: [30, 44] }));
-  locks(cut, fr, h, grow({ n: 62, seed: 9, lift: [14, 20], long: [320, 410], wide: [16, 30] }));
+  locks(cut, fr, h, grow({ n: 70, seed: 5, lift: [8, 13], long: [430, 500], wide: [32, 46] }));
+  locks(cut, fr, h, grow({ n: 50, seed: 9, lift: [14, 20], long: [400, 520], wide: [18, 32] }));
+  // Single strands that will not lie down.
+  if (cut.fine > 0.5) locks(cut, fr, h, grow({ n: 22, seed: 14, lift: [16, 26], long: [300, 400], wide: [4, 8] }));
   // The back of the head.
-  locks(cut, fr, h, { count: 46, seed: 21, body, hug: 0.4, parts: 11, skin: swing(-60, -240), root: (i, r) => ({ turn: Math.PI + lerp(-1.25, 1.25, i / 46) + r.range(-0.06, 0.06), up: r.range(0.2, 1.1), long: r.range(250, 330), wide: r.range(30, 46), lift: r.range(10, 17) }), flow: (p, _d, s, _q, i) => [Math.sin(s * 0.03 + i) * 0.28, -1, Math.cos(s * 0.03 + i) * 0.2] });
+  locks(cut, fr, h, { count: 40, seed: 21, body, hug: 0.4, parts: 11, skin: swing(-60, -240), root: (i, r) => ({ turn: Math.PI + lerp(-1.25, 1.25, i / 40) + r.range(-0.06, 0.06), up: r.range(0.2, 1.1), long: r.range(300, 380), wide: r.range(32, 48), lift: r.range(10, 17) }), flow: (p, _d, s, _q, i) => [Math.sin(s * 0.03 + i) * 0.28, -1, Math.cos(s * 0.03 + i) * 0.2] });
 }
 
 /** Combed back into a high tail, with a soft fringe parted in the middle. */

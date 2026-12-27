@@ -32,8 +32,8 @@ export class Stage {
   }
 
   /** Who is drawn: rows of people of one kind, those near the eye first in `near`. */
-  show(kind: number, near: number[], far: number[]) {
+  show(kind: number, near: number[], far: number[], shade: (row: number) => boolean = () => true) {
     const [a, b, c] = this.lists[kind], put = (l: typeof a, rows: number[], seen: number) => { for (let i = 0; i < rows.length; i++) l.who.array[i] = rows[i]; l.who.needsUpdate = true; l.seen = seen; l.all = rows.length; };
-    put(a, near, near.length); put(b, [...far, ...near], far.length); put(c, [...near, ...far], 0);
+    put(a, near, near.length); put(b, [...far, ...near], far.length); put(c, [...near, ...far].filter(shade), 0);
   }
 }

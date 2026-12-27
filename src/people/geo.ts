@@ -101,7 +101,7 @@ export class Cut {
   /** Fewer steps far away, but never fewer than `min`. */
   steps(n: number, min = 3) { return Math.max(min, Math.round(n * this.fine)); }
   /** Small folds are too fine for the few points of a far figure. */
-  get folds() { return this.fine > 0.75 ? 1 : this.fine > 0.4 ? 0.5 : 0; }
+  get folds() { return this.fine > 0.6 ? 1 : this.fine > 0.4 ? 0.5 : 0; }
 
   grid(g: Grid) {
     const nu = this.steps(g.nu, g.loop ? 5 : 1), nv = this.steps(g.nv, 1), cols = nu + 1, base = this.p.length / 3, P: V3[] = [], loop = !!g.loop;

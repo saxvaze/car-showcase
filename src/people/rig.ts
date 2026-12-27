@@ -58,7 +58,7 @@ export class Body {
     const c = (names: Bone[], end: V3, hold: Bone, stiff: number, drag: number, keep = 0) => { const rest = names.map((n) => b.fr.at[n]); rest.push([rest[rest.length - 1][0] + end[0], rest[rest.length - 1][1] + end[1], rest[rest.length - 1][2] + end[2]]); this.chains.push({ bones: names.map((n) => B[n]), rest, p: new Float64Array(rest.length * 3), q: new Float64Array(rest.length * 3), stiff, drag, hold: B[hold], keep }); };
     if (kind === 'camel') { c(['scarf0', 'scarf1', 'scarf2'], [0, -0.12, 0], 'chest', 5, 1.6, 0.05); c(['hair0', 'hair1', 'hair2'], [0, -0.07, 0], 'head', 60, 4); c(['prop'], [-0.03, -0.12, 0], 'pelvis', 26, 2.5); }
     if (kind === 'satin') { c(['hair0', 'hair1', 'hair2'], [0, -0.09, -0.01], 'head', 9, 1.5, 0.03); c(['pack'], [0, -0.25, 0.09], 'chest', 90, 7); }
-    if (kind === 'overcoat') c(['prop'], [0, -0.6, 0], 'handL', 0.6, 1.2);
+    if (kind === 'overcoat') c(['prop'], [0, -0.6, 0], 'handL', 0, 7);
   }
 
   private follow(child: number, parent: number) { const { R, P } = this, a = this.b.at, s = this.scale, x = (a[child * 3] - a[parent * 3]) * s, y = (a[child * 3 + 1] - a[parent * 3 + 1]) * s, z = (a[child * 3 + 2] - a[parent * 3 + 2]) * s, r = parent * 9; P[child * 3] = P[parent * 3] + R[r] * x + R[r + 1] * y + R[r + 2] * z; P[child * 3 + 1] = P[parent * 3 + 1] + R[r + 3] * x + R[r + 4] * y + R[r + 5] * z; P[child * 3 + 2] = P[parent * 3 + 2] + R[r + 6] * x + R[r + 7] * y + R[r + 8] * z; }
@@ -90,7 +90,7 @@ export class Body {
     for (const [q, f] of [['L', g.L], ['R', g.R]] as const) this.leg(q, f, legs);
     // Arms.
     for (const [q, k, a] of [['L', -1, p.L], ['R', 1, p.R]] as const) {
-      const beat = wave(q === 'L' ? 0.91 : 0.41) * go * style.swing; this.bend(B[`clav${q}`], B.chest, 0, k * (0.05 * beat), k * (0.05 * p.shrug + 0.008 * p.breath)); this.reachArm(q, k, a, beat);
+      const beat = wave(q === 'L' ? 0.91 : 0.41) * go * style.swing; this.bend(B[`clav${q}`], B.chest, 0, k * (0.05 * beat), k * (0.05 * p.shrug + 0.008 * p.breath)); this.reachArm(q, k, a, beat); const h = this.hold[q]; h.k = Math.max(0, h.k - dt / 0.45);
     }
     // The telephone.
     const ph = B.phone; this.size[ph] = p.phone.on; tripod(N1, 0, ...p.phone.x, ...p.phone.y); N2.fill(0); N2[0] = N2[4] = N2[8] = 1; between(R, ph * 9, N2, 0, N1, 0); P[ph * 3] = p.phone.at[0]; P[ph * 3 + 1] = p.phone.at[1]; P[ph * 3 + 2] = p.phone.at[2];
@@ -99,8 +99,11 @@ export class Body {
     const n = this.fresh ? 40 : dt > 0.02 ? 2 : 1, h = this.fresh ? 1 / 60 : dt / n; if (dt > 0 || this.fresh) for (let i = 0; i < n; i++) { this.hem(h); for (const q of this.chains) this.dangle(q, h); }
     this.drape(); this.fresh = false;
   }
+  private hold = { L: { k: 0, at: [0, 0, 0] as V3, pole: [0, 0, 0] as V3, hand: new Float64Array(9), was: [0, 0, 0] as V3, last: [0, 0, 0] as V3, turned: new Float64Array(9) }, R: { k: 0, at: [0, 0, 0] as V3, pole: [0, 0, 0] as V3, hand: new Float64Array(9), was: [0, 0, 0] as V3, last: [0, 0, 0] as V3, turned: new Float64Array(9) } };
+  /** The arms begin to do something else: from where they are now, within half a second. */
+  ease() { if (this.fresh) return; for (const q of ['L', 'R'] as const) { const h = this.hold[q]; h.k = 1; h.at = [...h.was]; h.pole = [...h.last]; h.hand.set(h.turned); } }
   /** Forget how the cloth moved: after somebody was put somewhere else. */
-  reset() { this.fresh = true; this.cloth.fill(0); this.before.fill(0); for (const c of this.chains) { c.p.fill(0); c.q.fill(0); } }
+  reset() { this.hold.L.k = this.hold.R.k = 0; this.fresh = true; this.cloth.fill(0); this.before.fill(0); for (const c of this.chains) { c.p.fill(0); c.q.fill(0); } }
 
   private leg(q: 'L' | 'R', f: Foot, legs: Legs) {
     const { R, P, b } = this, s = this.scale, th = B[`thigh${q}`], sh = B[`shin${q}`], ft = B[`foot${q}`], to = B[`toe${q}`]; this.follow(th, 0); const a = ankleOf(f, legs), L1 = b.fr.thigh * s, L2 = b.fr.shin * s;
@@ -118,6 +121,7 @@ export class Body {
     let t = hint[0] * u[0] + hint[1] * u[1] + hint[2] * u[2]; const v: V3 = [hint[0] - t * u[0], hint[1] - t * u[1], hint[2] - t * u[2]]; t = Math.hypot(...v); v[0] /= t; v[1] /= t; v[2] /= t; const ce = Math.cos(el), se = Math.sin(el), wx = u[0] * L1 + (u[0] * ce + v[0] * se) * L2, wy = u[1] * L1 + (u[1] * ce + v[1] * se) * L2, wz = u[2] * L1 + (u[2] * ce + v[2] * se) * L2;
     const rot = (m: number, x: number, y: number, z: number, o: V3) => { o[0] = R[m] * x + R[m + 1] * y + R[m + 2] * z; o[1] = R[m + 3] * x + R[m + 4] * y + R[m + 5] * z; o[2] = R[m + 6] * x + R[m + 7] * y + R[m + 8] * z; }, tgt = V1, pole = V2; rot(ch, wx, wy, wz, tgt); rot(ch, -v[0], -v[1], -v[2], pole);
     if (w > 0) { for (let i = 0; i < 3; i++) { tgt[i] = tgt[i] * free + (a.at[i] - P[up * 3 + i]) * w; pole[i] = pole[i] * free + a.elbowTo[i] * w; } }
+    const old = this.hold[q], ko = smooth(0, 1, old.k); if (ko > 0) { rot(ch, old.at[0], old.at[1], old.at[2], V3a); for (let i = 0; i < 3; i++) tgt[i] += (V3a[i] - tgt[i]) * ko; rot(ch, old.pole[0], old.pole[1], old.pole[2], V3a); const pl = Math.hypot(...pole) || 1; for (let i = 0; i < 3; i++) pole[i] += (V3a[i] - pole[i] / pl) * ko + pole[i] / pl - pole[i]; }
     let d = Math.hypot(...tgt); const most = (L1 + L2) * 0.997, least = 0.16 * s; if (d > most) { for (let i = 0; i < 3; i++) tgt[i] *= most / d; d = most; } if (d < least) { for (let i = 0; i < 3; i++) tgt[i] *= least / (d || 1); d = least; }
     const h0 = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h1 = Math.sqrt(Math.max(0, L1 * L1 - h0 * h0)), x: V3 = [tgt[0] / d, tgt[1] / d, tgt[2] / d]; let e = pole[0] * x[0] + pole[1] * x[1] + pole[2] * x[2]; const o: V3 = [pole[0] - e * x[0], pole[1] - e * x[1], pole[2] - e * x[2]]; e = Math.hypot(...o) || 1; for (let i = 0; i < 3; i++) o[i] /= e;
     const n: V3 = [x[0] * h0 + o[0] * h1, x[1] * h0 + o[1] * h1, x[2] * h0 + o[2] * h1]; tripod(N1, 0, ...n, -o[0], -o[1], -o[2]); between(R, up * 9, b.arms[q].up, 0, N1, 0); for (let i = 0; i < 3; i++) P[fo * 3 + i] = P[up * 3 + i] + n[i];
@@ -128,6 +132,9 @@ export class Body {
     if (w > 0) { tripod(N1, 0, ...a.along, ...a.thumb); between(N2, 0, hd, 0, N1, 0); if (w > 0.999) N3.set(N2); else { for (let i = 0; i < 9; i++) N3[i] = N3[i] * free + N2[i] * w; tripod(N2, 0, N3[0], N3[3], N3[6], N3[1], N3[4], N3[7]); for (let r = 0; r < 3; r++) { N3[r * 3] = N2[r]; N3[r * 3 + 1] = N2[3 + r]; N3[r * 3 + 2] = N2[6 + r]; } }
       // The lower arm turns with the hand, the cloth of the sleeve too.
       rot3(N3, hd[3], hd[4], hd[5], V3a); tripod(N1, 0, ...f, lerp(-o[0], V3a[0], w * 0.6), lerp(-o[1], V3a[1], w * 0.6), lerp(-o[2], V3a[2], w * 0.6)); between(R, fo * 9, b.arms[q].fore, 0, N1, 0); }
+    if (ko > 0) { times(N2, 0, R, ch, old.hand, 0); for (let i = 0; i < 9; i++) N3[i] += (N2[i] - N3[i]) * ko; tripod(N2, 0, N3[0], N3[3], N3[6], N3[1], N3[4], N3[7]); for (let r = 0; r < 3; r++) { N3[r * 3] = N2[r]; N3[r * 3 + 1] = N2[3 + r]; N3[r * 3 + 2] = N2[6 + r]; } }
+    // Remember it as the chest sees it.
+    const un = (v: V3, o: V3) => { const [a0, a1, a2] = v; o[0] = R[ch] * a0 + R[ch + 3] * a1 + R[ch + 6] * a2; o[1] = R[ch + 1] * a0 + R[ch + 4] * a1 + R[ch + 7] * a2; o[2] = R[ch + 2] * a0 + R[ch + 5] * a1 + R[ch + 8] * a2; }; un(tgt, old.was); un(o, old.last); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) old.turned[r * 3 + c] = R[ch + r] * N3[c] + R[ch + 3 + r] * N3[3 + c] + R[ch + 6 + r] * N3[6 + c];
     for (let i = 0; i < 9; i++) R[ha * 9 + i] = N3[i]; this.half(B[`elbow${q}`], up, fo);
     const fing = (n1: Bone, n2: Bone, par: number, c: number, c2: number, tilt = 0) => { const i1 = B[n1], i2 = B[n2]; this.follow(i1, par); about(U, 0, ...cu, c); times(R, i1 * 9, R, par * 9, U, 0); if (tilt) { about(U, 0, hd[0], hd[1], hd[2], k * tilt); times(R, i1 * 9, R, i1 * 9, U, 0); } this.follow(i2, i1); about(U, 0, ...cu, c2); times(R, i2 * 9, R, i1 * 9, U, 0); };
     fing(`thumb${q}1`, `thumb${q}2`, ha, a.curl[0] * 0.5, a.curl[0] * 0.8, a.curl[0] * 0.8); fing(`index${q}1`, `index${q}2`, ha, a.curl[1], a.curl[1] * 1.15); fing(`rest${q}1`, `rest${q}2`, ha, a.curl[2], a.curl[2] * 1.2);
@@ -142,13 +149,13 @@ export class Body {
       const m = n - 3, j0 = h.joints[q][i - 1], vx = (c[n] - o[n]) * keep, vy = (c[n + 1] - o[n + 1]) * keep, vz = (c[n + 2] - o[n + 2]) * keep; o[n] = c[n]; o[n + 1] = c[n + 1]; o[n + 2] = c[n + 2];
       let X = c[n] + vx, Y = c[n + 1] + vy - 9.8 * dt * dt, Z = c[n + 2] + vz;
       // Its cut wants it to stand off the way it was sewn.
-      const lx = (j[0] - j0[0]) * s, ly = (j[1] - j0[1]) * s, lz = (j[2] - j0[2]) * s, sx = c[m] + R[0] * lx + R[1] * ly + R[2] * lz, sy = c[m + 1] + ly, sz = c[m + 2] + R[6] * lx + R[7] * ly + R[8] * lz; X += (sx - X) * back; Y += (sy - Y) * back; Z += (sz - Z) * back;
+      const lx = (j[0] - j0[0]) * s, ly = (j[1] - j0[1]) * s, lz = (j[2] - j0[2]) * s, sx = c[m] + R[0] * lx + R[1] * ly + R[2] * lz, sy = c[m + 1] + ly, sz = c[m + 2] + R[6] * lx + R[7] * ly + R[8] * lz; const sew = i === 1 ? Math.min(1, back * 1.8) : back; X += (sx - X) * sew; Y += (sy - Y) * sew; Z += (sz - Z) * sew;
       // Legs push it out.
-      for (const l of ['L', 'R'] as const) { const t = B[`thigh${l}`] * 3, k = B[`shin${l}`] * 3, f = B[`foot${l}`] * 3; for (const [a, b, r] of [[t, k, this.b.thigh], [k, f, this.b.thigh * 0.8]] as const) { const bx = P[b] - P[a], by = P[b + 1] - P[a + 1], bz = P[b + 2] - P[a + 2], u = clamp(((X - P[a]) * bx + (Y - P[a + 1]) * by + (Z - P[a + 2]) * bz) / (bx * bx + by * by + bz * bz), 0, 1), ex = X - (P[a] + bx * u), ez = Z - (P[a + 2] + bz * u), rr = r * s, ox = this.b.out[q * 2], oz = this.b.out[q * 2 + 1], wox = R[0] * ox + R[2] * oz, woz = R[6] * ox + R[8] * oz, along = ex * wox + ez * woz, side = Math.abs(-ex * woz + ez * wox); if (side < rr * 1.25) { const need = Math.sqrt(Math.max(0, rr * rr - side * side * 0.62)); if (along < need) { X += (need - along) * wox * 0.8; Z += (need - along) * woz * 0.8; } } } }
+      for (const l of ['L', 'R'] as const) { const t = B[`thigh${l}`] * 3, k = B[`shin${l}`] * 3, f = B[`foot${l}`] * 3; for (const [a, b, r] of [[t, k, this.b.thigh], [k, f, this.b.thigh * 0.8]] as const) { const bx = P[b] - P[a], by = P[b + 1] - P[a + 1], bz = P[b + 2] - P[a + 2], u = clamp(((X - P[a]) * bx + (Y - P[a + 1]) * by + (Z - P[a + 2]) * bz) / (bx * bx + by * by + bz * bz), 0, 1), ex = X - (P[a] + bx * u), ez = Z - (P[a + 2] + bz * u), rr = r * (i === 1 ? 0.84 : 1.06) * s, ox = this.b.out[q * 2], oz = this.b.out[q * 2 + 1], wox = R[0] * ox + R[2] * oz, woz = R[6] * ox + R[8] * oz, along = ex * wox + ez * woz, side = Math.abs(-ex * woz + ez * wox); if (side < rr * 1.5) { const need = Math.sqrt(Math.max(0, rr * rr - side * side * 0.42)); if (along < need) { X += (need - along) * wox * 0.8; Z += (need - along) * woz * 0.8; } } } }
       const L = Math.hypot(lx, ly, lz); let ex = X - c[m], ey = Y - c[m + 1], ez = Z - c[m + 2]; const d = Math.hypot(ex, ey, ez) || 1; ex *= L / d; ey *= L / d; ez *= L / d; c[n] = c[m] + ex; c[n + 1] = c[m + 1] + ey; c[n + 2] = c[m + 2] + ez;
     }
     // Neighbours keep each other company.
-    for (let i = 1; i < rows; i++) for (let q = 0; q < PANELS; q++) { if (h.open && (q === 0 || q === PANELS - 1)) continue; const n = (q * rows + i) * 3, a = (((q + 1) % PANELS) * rows + i) * 3, e = (((q + PANELS - 1) % PANELS) * rows + i) * 3, tn = (q * rows) * 3, ta = (((q + 1) % PANELS) * rows) * 3, te = (((q + PANELS - 1) % PANELS) * rows) * 3; for (let k = 0; k < 3; k++) { const mean = (c[a + k] - c[ta + k] + c[e + k] - c[te + k]) * 0.5 + c[tn + k]; c[n + k] += (mean - c[n + k]) * Math.min(1, dt * 5); } }
+    for (let i = 1; i < rows; i++) for (let q = 0; q < PANELS; q++) { const edge = h.open && (q === 0 || q === PANELS - 1), n = (q * rows + i) * 3, a = (((q + 1) % PANELS) * rows + i) * 3, e = (((q + PANELS - 1) % PANELS) * rows + i) * 3, wa = edge ? (q ? 0.3 : 0.7) : 0.5, tn = (q * rows) * 3, ta = (((q + 1) % PANELS) * rows) * 3, te = (((q + PANELS - 1) % PANELS) * rows) * 3; for (let k = 0; k < 3; k++) { const mean = (c[a + k] - c[ta + k]) * wa + (c[e + k] - c[te + k]) * (1 - wa) + c[tn + k]; c[n + k] += (mean - c[n + k]) * Math.min(1, dt * (edge ? 16 : 8)); } }
   }
   /** Turns the weights of the skirt into bones. */
   private drape() {

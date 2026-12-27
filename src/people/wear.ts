@@ -155,7 +155,7 @@ export function shoe(cut: Cut, fr: Frame3, side: Side, s: 1 | -1, o: ShoeCut) {
   };
   cut.grid({ nu: 26, nv: 14, loop: true, slot: SLOT[o.slot], from: [an[0], 0.04, an[2] - front * 0.25], skin, at: upper });
   if (!o.shaft) cut.grid({ nu: 18, nv: 2, loop: true, slot: SLOT.sole, from: (p) => add(p, sub(p, [an[0], p[1], an[2]])), skin: () => [[foot, 1]], ao: (_, __, v) => 0.5 - v * 0.4, at: (u, v) => { const p = upper(u, 1), c: V3 = [an[0], p[1], an[2] - 0.004]; return add(mix(p, c, 0.08 + v * 0.16), [0, 0.004 - v * 0.03, 0]); } });
-  if (o.laces && cut.fine > 0.75) for (let i = 0; i < 6; i++) {
+  if (o.laces && cut.fine > 0.6) for (let i = 0; i < 6; i++) {
     const v = lerp(0.5, 0.92, i / 5), m = upper(0, v), g = lerp(0.021, 0.017, i / 5) * k, y1 = upper(0.045, v), n = unit(cross(sub(upper(0.03, v), upper(-0.03 + 1, v)), sub(upper(0, v + 0.03), upper(0, v - 0.03)))), N = n[1] < 0 ? mul(n, -1) : n, drop = Math.max(0, m[1] - y1[1]);
     const lace = limb([add([m[0] - g, m[1] - drop * 0.7, m[2] + 0.002], N, 0), add(m, N, 0.0035), add([m[0] + g, m[1] - drop * 0.7, m[2] - 0.002], N, 0)], () => 0.0026 * k, N); cut.grid({ nu: 5, nv: 5, loop: true, slot: SLOT.lace, at: (u, q) => lace.at(u * TAU, q * lace.total), skin });
   }

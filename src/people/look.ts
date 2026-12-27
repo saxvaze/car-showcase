@@ -72,7 +72,7 @@ class PeopleLight extends (THREE.PhysicalLightingModel as any) {
     // Hair: two bands across the strands, a white one and one in its own colour.
     const h = lightDirection.add(positionViewDirection).normalize(), th = (shift: number) => { const d = strand.add(normalView.mul(shift)).normalize().dot(h); return d.mul(d).oneMinus().max(0).sqrt(); };
     const face = nl.add(0.35).div(1.35).clamp();
-    reflectedLight.directSpecular.addAssign(lightColor.mul(isHair).mul(face).mul(vec3(th(0.12).pow(130).mul(0.055)).add(diffuseContribution.mul(th(-0.1).pow(24)).mul(0.42))));
+    reflectedLight.directSpecular.addAssign(lightColor.mul(isHair).mul(face).mul(vec3(th(0.12).pow(60).mul(0.014)).add(diffuseContribution.mul(th(-0.1).pow(14)).mul(0.24))));
     super.direct(data, builder);
   }
 }
@@ -124,9 +124,9 @@ export function dressing(renderer: THREE.WebGPURenderer, faces: THREE.Texture, r
   const glow = Fn(() => A.rgb.mul(pick('screen')).mul(A.w))();
   m.colorNode = Fn(() => {
     const c = A.rgb.toVar(), hair = pick('hair', 'beard', 'lash');
-    If(hair.greaterThan(0.5), () => { weave.a.lessThan(interleavedGradientNoise(screenCoordinate.xy).mul(0.5).add(0.22)).discard(); });
+    If(hair.greaterThan(0.5), () => { weave.a.lessThan(interleavedGradientNoise(screenCoordinate.xy).mul(0.3).add(0.37)).discard(); });
     // The edge of the hair on the skin: single strands, not a line.
-    If(pick('scalp').greaterThan(0.5), () => { at.y.sub(0.1).mul(14).add(weave.x.add(weave.y).sub(1).mul(1.6)).lessThan(interleavedGradientNoise(screenCoordinate.xy).mul(0.6).add(0.1)).discard(); });
+    If(pick('scalp').greaterThan(0.5), () => { at.y.sub(0.1).mul(9).add(weave.x.add(weave.y).sub(1).mul(3.4)).lessThan(interleavedGradientNoise(screenCoordinate.xy).mul(0.16).add(0.3)).discard(); });
     c.mulAssign(mix(float(1), weave.z.div(0.7), pick('skin', 'eye', 'screen', 'glass').oneMinus()));
     const paint = face.rgb.mul(2); c.assign(mix(c, c.mul(paint), pick('skin').mul(onFace.select(float(1), float(0)))));
     // The eye: white with a little blood in the corners, a dark ring, the iris lighter at the bottom, the pupil.
@@ -141,7 +141,7 @@ export function dressing(renderer: THREE.WebGPURenderer, faces: THREE.Texture, r
   m.metalnessNode = C.x.lessThan(0).select(float(1), float(0));
   m.sheenNode = mix(A.rgb, vec3(1), 0.35).mul(C.x.max(0)); m.sheenRoughnessNode = float(0.5);
   m.aoNode = vAo;
-  m.specularIntensityNode = mix(float(1), float(0.55), pick('skin'));
+  m.specularIntensityNode = float(1).sub(pick('skin').mul(0.5)).sub(pick('hair', 'scalp', 'beard').mul(0.72));
   (m as any).setupLightingModel = () => new (PeopleLight as any)(false, true);
   void [cameraPosition, cameraViewMatrix, cos, positionLocal];
   return { material: m, bones, boneTex, stuff, stuffTex, rows };

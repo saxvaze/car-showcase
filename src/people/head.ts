@@ -76,9 +76,9 @@ const slope = (f: (p: V3) => number, p: V3, e = 0.8): V3 => unit([f([p[0] + e, p
 
 /** Lowest height of the hair for a turn of the head: forehead, temple, in front of the ear, nape. */
 export type Hairline = (turn: number) => number;
-export const hairline = (front: number, temple: number, side: number, nape: number): Hairline => { const c = curve([[0, front], [0.45, front - 3], [0.85, temple], [1.18, side + 14], [1.34, side], [1.62, side + 20], [2.0, side + 6], [2.35, nape + 10], [Math.PI, nape]]); return (t) => c(Math.abs(t)); };
+export const hairline = (front: number, temple: number, side: number, nape: number): Hairline => { const c = curve([[0, front], [0.45, front - 3], [0.85, temple], [1.18, side + 14], [1.34, side], [1.62, side + 20], [2.0, side + 6], [2.35, nape + 10], [Math.PI, nape]]); return (t) => c(Math.abs(t)) + 3.5 * noise(t * 7, 3) + 2 * noise(t * 19, 8); };
 
-export interface HeadPlan { face: Face; line: Hairline; /** Thickness of the hair lying on the head, mm: near the line and on top. */ thick: [number, number]; ears?: boolean; lashes: number }
+export interface HeadPlan { face: Face; line: Hairline; /** Thickness of the hair lying on the head, mm: near the line and on top. */ thick: [number, number]; /** Group of the hair on top, for those who may wear a hat. */ scalp?: number; ears?: boolean; lashes: number }
 
 /** Millimetres of the drawing to metres of the person. */
 export function place(f: Frame3) { const c: V3 = [0, f.at.head[1] + (0.086 * f.skull * f.tall) / 1.75, f.at.head[2]], k = (f.skull * f.tall) / 1.75 / 1000; return { k, c, to: (p: V3): V3 => [c[0] + p[0] * k, c[1] + p[1] * k, c[2] - p[2] * k], way: (n: V3): V3 => [n[0], n[1], -n[2]] }; }
@@ -130,7 +130,7 @@ export function buildHead(cut: Cut, fr: Frame3, h: HeadPlan) {
   }
   // Hair that lies on the head.
   const top = curve([[0, 0], [0.18, h.thick[0]], [0.55, h.thick[1]], [1, h.thick[1]]]);
-  if (h.thick[1] > 0) cut.grid({ nu: 48, nv: 18, loop: true, slot: SLOT.scalp, from: to([0, 0, 0]), skin: rigid(B.head), uv: (u, v) => [u * 7, 0.1 + v * 0.42], ao: (_, __, v) => 0.62 + 0.38 * smooth(0, 0.5, v),
+  if (h.thick[1] > 0) cut.grid({ nu: 48, nv: 18, loop: true, slot: SLOT.scalp, group: h.scalp, from: to([0, 0, 0]), skin: rigid(B.head), uv: (u, v) => [u * 7, 0.1 + v * 0.42], ao: (_, __, v) => 0.62 + 0.38 * smooth(0, 0.5, v),
     at: (u, v) => { const t = turnOf(u), y = h.line(t), low = Math.atan2(y - C0[1], y > 40 ? 78 : 70), p = skin(t, lerp(low, Math.PI / 2, v)); return to(add(p, unit(sub(p, [0, 10, 0])), top(v) + 1.6 * noise(t * 9, v * 2.5, 3) * smooth(0, 0.3, v) - 0.8)); } });
   return { sdf, skin, to, way, mm };
 }
@@ -161,10 +161,11 @@ export interface Locks {
 
 /** Ribbons of strands that grow out of the head and lie on it, on the neck and on the collar. */
 export function locks(cut: Cut, fr: Frame3, h: { sdf: Field; skin: (t: number, u: number) => V3 }, l: Locks) {
-  const r = rng(l.seed), { to, way } = place(fr), body = (p: V3) => Math.min(h.sdf(p[0], p[1], p[2]), l.body?.(p) ?? 1e9), far = cut.fine < 0.75, n = Math.max(6, Math.round(l.count * (far ? 0.42 : 1))), fat = far ? 1.75 : 1;
+  const r = rng(l.seed), { to, way } = place(fr), body = (p: V3) => Math.min(h.sdf(p[0], p[1], p[2]), l.body?.(p) ?? 1e9), far = cut.fine < 0.6, n = Math.max(6, Math.round(l.count * (far ? 0.42 : 1))), fat = far ? 1.75 : 1;
   for (let i = 0; i < n; i++) {
     const o = l.root((i / n) * l.count, r), parts = l.parts ?? 9, step = o.long / parts, strip = r.int(0, 3), line: V3[] = [], nor: V3[] = [];
-    let p = h.skin(o.turn, o.up), d = slope(body, p); p = add(p, d, o.lift);
+    // Some lie deeper and darker than others: that is what makes it hair and not a cap.
+    const dim = r.range(0.62, 1); let p = h.skin(o.turn, o.up), d = slope(body, p); p = add(p, d, o.lift);
     for (let j = 0; j <= parts; j++) {
       const g = slope(body, p, 2); line.push(p); nor.push(g);
       // Along the surface while it lies on it, freely once it hangs.
@@ -172,7 +173,7 @@ export function locks(cut: Cut, fr: Frame3, h: { sdf: Field; skin: (t: number, u
       const deep = body(p) - o.lift * (1 - (0.35 * j) / parts); if (deep < 0) p = add(p, g, -deep);
     }
     const on = (v: number) => { const q = v * parts, a = Math.min(parts - 1, Math.floor(q)), way2 = unit(sub(line[a + 1], line[a])), nn = unit(mix(nor[a], nor[a + 1], q - a)); return { p: mix(line[a], line[a + 1], q - a), n: nn, x: unit(cross(way2, nn)) }; };
-    cut.grid({ nu: 2 / Math.min(1, cut.fine), nv: parts, slot: l.slot ?? SLOT.hair, group: l.group, uv: (u, v) => [(strip + 0.03 + u * 0.94) / 4, 0.03 + v * 0.95], ao: (_, __, v) => 0.7 + 0.3 * Math.min(1, v * 3), normal: (_, u, v) => { const s = on(v); return way(unit(add(s.n, s.x, (u * 2 - 1) * 0.55))); }, skin: (_, __, v) => (l.skin ? l.skin(on(v).p, v) : [[B.head, 1]]),
+    cut.grid({ nu: 2 / Math.min(1, cut.fine), nv: parts, slot: l.slot ?? SLOT.hair, group: l.group, uv: (u, v) => [(strip + 0.03 + u * 0.94) / 4, 0.03 + v * 0.95], ao: (_, __, v) => dim * (0.7 + 0.3 * Math.min(1, v * 3)), normal: (_, u, v) => { const s = on(v); return way(unit(add(s.n, s.x, (u * 2 - 1) * 0.55))); }, skin: (_, __, v) => (l.skin ? l.skin(on(v).p, v) : [[B.head, 1]]),
       at: (u, v) => { const q = on(v), w = o.wide * fat * (0.75 + 0.35 * Math.sin(Math.PI * Math.min(1, v * 1.2))) * (1 - 0.55 * smooth(0.7, 1, v)), t = u * 2 - 1; return to(add(add(q.p, q.x, t * w * 0.5), q.n, -t * t * w * 0.14)); } });
   }
 }
