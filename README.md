@@ -1,1 +1,41 @@
-# car-showcase
+# Chrome Hour
+
+A slow drive through a city that is still awake. Pick a car in the garage, pick a city, and cruise. There is nothing to win: it is here to look good in a browser.
+
+Everything you see and hear is made in code: no models, textures or sounds are loaded. The only picture file, `public/midnight.jpg`, was taken in the game itself.
+
+```bash
+npm install
+npm run dev      # http://localhost:5200
+```
+
+You need a browser with WebGPU: a current Chrome, Edge or Safari.
+
+| Key | |
+|---|---|
+| W A S D or arrows, Space | drive, handbrake |
+| C | next camera: chase, low, bonnet |
+| K | cinema: the car drives itself and is filmed |
+| P | photo: stops time, drag to look around, scroll to come closer |
+| L, H | lights, horn |
+| Esc | menu: quality, volume, back to the garage |
+
+A gamepad works too.
+
+## Adding a car or a city
+
+A car is a `CarEntry` in `src/car/index.ts`: name, facts, paints and a `build(kit)` that returns a `CarModel` (`src/core/types.ts`). A new category is one line in `CATEGORIES`. The garage and the menus need no changes.
+
+A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a plan like `src/city/plan.ts`. `createCity` still builds the one city there is, so a second one needs a choice there.
+
+## Working on it
+
+| | |
+|---|---|
+| `npm test` | rules: driving, traffic, people, plan, interface |
+| `npm run typecheck`, `npm run build` | |
+| `/?lab=city`, `car`, `people`, `street`, `fleet` ... | one part on its own (development only), see `src/lab/` |
+| `node tools/shot.mjs '/?lab=city' shots/x steps.mjs` | real Chrome, real key presses, pictures |
+| `node tools/shot.mjs '/?lab=city' shots/x tools/passes.mjs` | what each drawing pass costs on the GPU |
+
+The design is in `docs/superpowers/specs/2026-12-27-chrome-hour-design.md`.
