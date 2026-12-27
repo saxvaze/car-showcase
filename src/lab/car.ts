@@ -16,10 +16,10 @@ const page: LabPage = async (engine) => {
   const only = (m: THREE.Mesh) => { m.layers.set(3); scene.add(m); return m; };
   if (studio) {
     scene.background = new THREE.Color('#020203');
-    const floor = new THREE.MeshStandardNodeMaterial({ color: '#0a0a0b', roughness: 0.4 }); floor.emissiveNode = world.mirror.at(0.2 as never, new THREE.Vector3(0, 1, 0) as never); const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 64).rotateX(-Math.PI / 2), floor); ground.receiveShadow = true; scene.add(ground);
+    const floor = new THREE.MeshStandardNodeMaterial({ color: '#0a0a0b', roughness: 0.4 }); floor.emissiveNode = world.mirror.at(0.2 as never, new THREE.Vector3(0, 1, 0) as never); const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 64).rotateX(-Math.PI / 2), floor); ground.receiveShadow = true; ground.layers.enable(3); scene.add(ground);
     const strip = (w: number, l: number, x: number, y: number, z: number, rz: number, k: number, color = '#fff4e6') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide })); m.rotation.set(Math.PI / 2, 0, 0); const g = new THREE.Group(); g.add(m); g.rotation.z = rz; g.position.set(x, y, z); m.layers.enable(3); scene.add(g); };
-    strip(0.35, 9, 0, 4.2, 0, 0, 7); strip(0.5, 8, -3.4, 3.4, 0, 0.7, 4); strip(0.5, 8, 3.4, 3.4, 0, -0.7, 4); strip(0.14, 9, -5.6, 1.5, 0, 1.45, 3, '#dfe9ff'); strip(0.14, 9, 5.6, 1.5, 0, -1.45, 3, '#dfe9ff');
-    for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) world.lamps.add({ at: [x, 4.4, z], color: '#ffeedd', power: 90, reach: 14, hero: z < 0, cone: { to: [x * 0.2, 0, z * 0.4], angle: 0.9, soft: 0.9 } });
+    strip(0.35, 9, 0, 4.2, 0, 0, 5); strip(0.5, 8, -3.4, 3.4, 0, 0.7, 4); strip(0.5, 8, 3.4, 3.4, 0, -0.7, 4); strip(0.14, 9, -5.6, 1.5, 0, 1.45, 3, '#dfe9ff'); strip(0.14, 9, 5.6, 1.5, 0, -1.45, 3, '#dfe9ff');
+    for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) world.lamps.add({ at: [x, 4.4, z], color: '#ffeedd', power: 34, reach: 14, hero: z < 0, cone: { to: [x * 0.2, 0, z * 0.4], angle: 0.9, soft: 0.9 } });
     scene.add(new THREE.HemisphereLight('#8a93a8', '#1a1614', 0.5)); world.probe.half.value.set(7, 4.4, 9);
   } else {
     lab.street();
@@ -29,7 +29,8 @@ const page: LabPage = async (engine) => {
   const t0 = performance.now(), car = await CARS[0].build(world.kit); console.warn(`car built in ${(performance.now() - t0).toFixed(0)} ms`);
   car.setPaint(q.get('paint') ?? 'ruby'); world.probe.hide(car.root); scene.add(car.root);
   const on = (q.get('lights') ?? 'head').split(','); car.setLights({ head: on.includes('head'), brake: on.includes('brake'), reverse: on.includes('reverse'), left: on.includes('left'), right: on.includes('right') });
-  if (on.includes('head')) for (const a of car.anchors.taillamps) world.lamps.add({ at: [a.x, a.y, a.z], color: '#ff1a10', power: 1.2, reach: 4 });
+  // A little behind the lenses, as in the city: right on them it would light the lens itself.
+  if (on.includes('head')) for (const s of [-1, 1]) world.lamps.add({ at: [s * 0.84, 0.7, 3.5], color: '#ff1a10', power: 1.6, reach: 4 });
 
   if (q.has('zebra') || q.has('back')) {
     const look = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), wave = reflectVector.y.asin().mul(9).add(reflectVector.x.mul(1.2)), stripes = smoothstep(0.42, 0.5, abs(fract(wave).sub(0.5)).mul(2)).mul(0.9).add(0.03), lit = reflectVector.y.mul(0.35).add(0.45);

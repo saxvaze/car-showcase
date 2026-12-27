@@ -27,7 +27,7 @@ const LAMP_LIMIT = 400;
 export async function createBuildings(kit: Kit): Promise<Part> {
   const root = new THREE.Group(), fineQ = kit.quality === 'low' ? 256 : 512; root.name = 'buildings';
   let last = performance.now(); const breathe = async () => { if (performance.now() - last > 14) { await new Promise((r) => setTimeout(r)); last = performance.now(); } };
-  const skins = await bakeSkins(kit.renderer, fineQ), pics = { shops: await drawShops(kit.quality === 'low' || kit.quality === 'medium' ? 0.5 : 1), rooms: await drawRooms(), names: await drawNames() };
+  const skins = await bakeSkins(kit.renderer, fineQ), pics = { shops: await drawShops(kit.quality === 'low' || kit.quality === 'medium' ? 0.5 : 1), rooms: await drawRooms(), names: await drawNames(kit.quality === 'low' || kit.quality === 'medium' ? 0.5 : 0.75) };
   const facade = facadeMaterial(skins, pics), glass = shopMaterial(pics), mains = new Map<string, Shape>(), fines = new Map<string, Shape>(), panes = new Map<string, Panes>(), spans = new Map<string, Seen>(), far = new Shape(), shine: Shine = { lamps: [], bounce: [] }, bounce: Bounce[] = [];
   const get = <T>(map: Map<string, T>, key: string, make: () => T) => { let v = map.get(key); if (!v) map.set(key, (v = make())); return v; };
   const fronts = new Map<string, Front[]>(); for (const f of FRONTS) get(fronts, f.lot + f.side, () => []).push(f);

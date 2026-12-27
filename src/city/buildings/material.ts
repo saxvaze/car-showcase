@@ -16,23 +16,29 @@ export const glowK = uniform(1);
 const flat = (name: string, type: string) => varying(attribute(name, type)).setInterpolation('flat');
 /** Soft light on the upper walls: warm from the streets below, a little blue from the sky, and the shine of the Square. */
 const cityGlow = (p: N, n: N): N => {
-  // Undersides and walls catch it, roofs hardly; near the ground it comes in pools, one per street lamp.
-  const y = p.y.max(0), square = p.xz.sub(vec2(0, 60)).length(), under = n.y.mul(-0.55).add(0.6).clamp(0.10, 1.15), pool = sin(p.x.add(p.z).mul(Math.PI * 2 / 33)).mul(0.3).add(0.8);
-  const warm = vec3(1.0, 0.60, 0.33).mul(exp(y.mul(-1 / 11)).mul(0.30).mul(pool).add(exp(y.mul(-1 / 52)).mul(0.135)).add(0.022));
-  return warm.add(vec3(0.95, 0.70, 0.90).mul(exp(square.mul(-1 / 75)).mul(exp(y.mul(-1 / 60))).mul(0.20))).mul(under).add(vec3(0.11, 0.145, 0.23).mul(n.y.mul(0.4).add(0.6)).mul(0.15)).mul(glowK);
+  // Undersides and walls catch it, roofs hardly; near the ground it comes in pools, one per street lamp. The highest floors only have the sky.
+  const y = p.y.max(0), square = p.xz.sub(vec2(0, 60)).length(), under = n.y.mul(-0.55).add(0.6).clamp(0.10, 1.15), pool = sin(p.x.add(p.z).mul(Math.PI * 2 / 33)).mul(0.22).add(0.86);
+  const warm = vec3(1.0, 0.60, 0.33).mul(exp(y.mul(-1 / 13)).mul(0.62).mul(pool).add(exp(y.mul(-1 / 60)).mul(0.20)).add(0.03));
+  const sky = vec3(0.10, 0.145, 0.25).mul(n.y.mul(0.4).add(0.6)).mul(smoothstep(12, 75, y).mul(0.26).add(0.14));
+  return warm.add(vec3(0.95, 0.70, 0.90).mul(exp(square.mul(-1 / 75)).mul(exp(y.mul(-1 / 60))).mul(0.24))).mul(under).add(sky).mul(glowK);
 };
-/** The colour of a room's lamps: 0 cold tubes, 0.5 office white, 1 a living room. */
-const lampColor = (t: N): N => mix(mix(vec3(0.70, 0.88, 1.0), vec3(1.0, 0.80, 0.53), smoothstep(0.0, 0.5, t)), vec3(1.0, 0.54, 0.21), smoothstep(0.5, 1.0, t));
+/** Even black iron and dark stone show a wet sheen in that glow. */
+const caught = (body: N): N => body.add(0.022);
+/** The colour of a room's lamps: 0 cold tubes, 0.35 neutral office, 0.65 warm white, 1 a bulb under a shade; above 1 somebody's coloured lamp. */
+const lampColor = (t: N): N => { const w = mix(mix(mix(vec3(0.62, 0.84, 1.0), vec3(1.0, 0.80, 0.55), smoothstep(0.0, 0.35, t)), vec3(1.0, 0.60, 0.27), smoothstep(0.35, 0.65, t)), vec3(1.0, 0.43, 0.13), smoothstep(0.65, 1.0, t)); return mix(w, mix(vec3(1.0, 0.27, 0.25), vec3(0.34, 0.42, 1.0), step(1.6, t)), step(1.001, t)); };
 
 /**
  * Is there light in a room, how much and what colour? x is the light (0 is off), y its warmth, z a number for this room.
- * Offices light whole floors, homes light single windows. Shared by the near walls and their cheap copies, so both agree.
+ * Offices are let by the floor: a firm has one to three floors with its own lamps, and leaves whole runs of them on. Homes
+ * light single rooms. Shared by the near walls and their cheap copies, so both agree.
  */
 const roomLight = Fn(([room, row, seed, share, warm, office]: N) => {
   const h = hash2(vec2(room.mul(1.37).add(seed.mul(3.17)), row.mul(1.91).add(seed))).toVar(), q = hash1(vec2(row.add(seed.mul(1.7)), seed.mul(5.3).add(room.mul(7.7)))).toVar();
-  const busy = step(hash1(vec2(floor(row.div(hash1(vec2(seed, 4.4)).mul(3).add(1).floor())).add(0.5), seed.mul(7.3).add(1))), share);
-  const on = select(office.greaterThan(0.5), step(h.x, mix(float(0.10), float(0.86), busy)), step(h.x, share)), power = select(office.greaterThan(0.5), q.mul(q).mul(0.75).add(0.30), q.mul(q).mul(1.05).add(0.22));
-  return vec3(on.mul(power), warm.add(h.y.sub(0.5).mul(office.mul(-0.32).add(0.62))).clamp(0, 1), q);
+  const firm = hash2(vec2(floor(row.add(seed).div(hash1(vec2(seed, 4.4)).mul(3).add(1).floor())).add(0.5), seed.mul(7.3).add(1))).toVar(), own = hash2(vec2(row.mul(2.3).add(0.7), seed.mul(3.9))).toVar();
+  const run = floor(room.div(own.x.mul(5).add(3).floor()).add(own.y)), lit = step(hash1(vec2(run.mul(3.1).add(row.mul(0.77)), seed.mul(5.3))), 0.82);
+  const on = select(office.greaterThan(0.5), select(firm.x.lessThan(share), lit, step(h.x, 0.07)), step(h.x, share)), power = select(office.greaterThan(0.5), own.y.mul(own.y).mul(0.62).add(0.24).mul(h.y.mul(0.24).add(0.88)), q.mul(q).mul(0.80).add(0.20));
+  const tone = warm.add(select(office.greaterThan(0.5), firm.y.sub(0.5).mul(0.55), h.y.sub(0.5).mul(0.5))).clamp(0, 1), odd = step(fract(h.x.mul(71.3)), 0.035).mul(office.oneMinus());
+  return vec3(on.mul(power), select(odd.greaterThan(0.5), h.y.add(1.002), tone), q);
 });
 
 /** Everything a facade needs to know about the point it is drawing, read from the vertices. */
@@ -64,7 +70,7 @@ export function facadeMaterial(skins: Skins, pics: Pictures): THREE.MeshStandard
       const c = texture(skins.color, uv).depth(layer).toVar(), r = texture(skins.relief, uv).depth(layer).toVar(), g = texture(skins.color, at.div(TILE[LAYER_OF.grime])).depth(int(LAYER_OF.grime)).toVar();
       const own = tint.rgb.mul(tint.rgb), body = mix(vec3(0.27, 0.25, 0.225), own, c.a).mul(c.rgb).mul(2).mul(g.g.mul(0.72).add(0.62)).toVar();
       // Dirt: thin runs everywhere, heavy ones under window sills, soot where the rain never comes.
-      const runs = smoothstep(0.42, 0.78, g.r).toVar(), dirt = runs.mul(0.26).add(tint.a.oneMinus().mul(0.35)).toVar();
+      const runs = smoothstep(0.42, 0.78, g.r).toVar(), dirt = runs.mul(0.20).add(tint.a.oneMinus().mul(0.35)).toVar();
       If(G.x.greaterThan(0).and(panel.not()), () => {
         const f = local.sub(floor(local.div(G.xy)).mul(G.xy)), x = abs(f.x.sub(G.x.mul(0.5))), below = Wn.y.sub(f.y), end = smoothstep(0.16, 0.0, abs(x.sub(Wn.x.mul(0.5))));
         const fall = step(0, below).mul(exp(below.mul(-1.5))), above = f.y.sub(Wn.y.add(Wn.z)), soot = step(0, above).mul(exp(above.mul(-3.5)));
@@ -78,7 +84,7 @@ export function facadeMaterial(skins: Skins, pics: Pictures): THREE.MeshStandard
       const slope = r.rg.mul(2).sub(1).mul(smoothstep(130, 20, dist)).toVar(), across = select(up, vec3(1, 0, 0), T), along = select(up, vec3(0, 0, 1), vec3(0, 1, 0));
       fNormal.assign(Nm.add(across.mul(slope.x)).add(along.mul(slope.y)).normalize());
       const open = tint.a.mul(tint.a);
-      fGlow.assign(body.mul(cityGlow(P, Nm).mul(open).add(lit.rgb.mul(lit.a).mul(lit.a).mul(2.4).mul(open.mul(0.6).add(0.4)))));
+      fGlow.assign(caught(body).mul(cityGlow(P, Nm).mul(open).add(lit.rgb.mul(lit.a).mul(lit.a).mul(2.4).mul(open.mul(0.6).add(0.4)))));
     }).ElseIf(kind.lessThan(1.5), () => {
       // ---- glass, and the room behind it ----
       const local = vec2(at.x.sub(G.z), at.y.sub(G.w)).toVar(), cell = floor(local.div(G.xy)).toVar(), f = local.sub(cell.mul(G.xy)).toVar(), sort = Wn.w.div(0.02).add(0.5).floor().toVar();
@@ -86,8 +92,11 @@ export function facadeMaterial(skins: Skins, pics: Pictures): THREE.MeshStandard
       const own = tint.rgb.mul(tint.rgb).toVar(), x = f.x.sub(G.x.mul(0.5)).toVar(), y = f.y.sub(Wn.y).toVar(), ow = Wn.x, oh = Wn.z, blur = max(wide.x, wide.y).toVar();
       const light = roomLight(room, cell.y, seed, litF.x, litF.z, office).toVar(), tone = lampColor(light.y).toVar(), power = light.x.mul(litF.w).mul(2).toVar(), pick = hash2(cell.add(seed.mul(1.31))).toVar(), pick2 = hash2(cell.yx.mul(1.7).add(seed.mul(2.3))).toVar();
       const close = smoothstep(0.11, 0.035, blur).toVar(), glass = vec3(0).toVar(), cloth = float(0).toVar();
+      // Curtains, a roller blind, slats: they glow from behind and hide the room, near or far.
+      const home = office.oneMinus(), sy = y.div(oh).clamp(0, 1), e1 = wide.y.div(oh).max(0.01).toVar(), e2 = wide.x.div(ow).mul(2).max(0.05).toVar();
+      const rolled = smoothstep(e1.negate(), e1, sy.sub(pick.y.mul(-0.75).add(0.8))).mul(step(pick.x, 0.27)).mul(home).toVar(), hung = smoothstep(0, e2, abs(x).div(ow.mul(0.5)).sub(pick.y.mul(0.5).add(0.38)).add(sy.mul(sy).mul(0.16))).mul(step(0.27, pick.x)).mul(step(pick.x, 0.66)).mul(home).toVar(), slat = step(pick.x, 0.34).mul(office).mul(smoothstep(e1.negate(), e1, sy.sub(pick.y.mul(-0.9).add(0.9)))).toVar();
       // From far away a window is one patch of light, brighter towards the ceiling.
-      const patch = tone.mul(power).mul(y.div(oh).clamp(0, 1).mul(0.45).add(0.34)).mul(select(office.greaterThan(0.5), float(1), pick.x.mul(0.8).add(0.5))).toVar(); glass.assign(patch);
+      const patch = tone.mul(power).mul(sy.mul(0.50).add(0.26)).mul(select(office.greaterThan(0.5), float(1), pick2.x.mul(0.7).add(0.55))).mul(rolled.mul(0.42).add(hung.mul(0.5)).add(slat.mul(0.4)).oneMinus()).toVar(); glass.assign(patch);
       If(close.greaterThan(0.01), () => {
         const d = vec3(dot(V, T), V.y, dot(V, Nm).negate().max(0.04)).toVar(); d.assign(select(abs(d).lessThan(1e-3), vec3(1e-3), d));
         const wideR = span.mul(G.x), high = G.y.sub(0.32), deep = mix(float(3.6), float(6.5), office), o = vec3(local.x.sub(room.mul(wideR)), f.y, 0).toVar();
@@ -96,9 +105,10 @@ export function facadeMaterial(skins: Skins, pics: Pictures): THREE.MeshStandard
         // A lamp somewhere in the room for homes, rows of tubes for offices.
         const lampAt = vec3(wideR.mul(pick2.x.mul(0.6).add(0.2)), high.sub(0.75), deep.mul(0.55)), near = p.sub(lampAt).length(), soft = mix(float(1.55).div(near.mul(near).mul(0.45).add(1)).add(0.16), float(0.9), office);
         If(t.equal(tz), () => { const q = vec2(p.x.div(wideR), p.y.div(high).oneMinus()).clamp(0.01, 0.99), i = kindOf; col.assign(roomPic(vec2(mod(i, 4).add(q.x), floor(i.div(4)).mul(0.5).add(q.y.mul(0.5))).div(4), lod).rgb.mul(1.15)); })
-          .ElseIf(t.equal(ty), () => { const tube = smoothstep(0.17, 0.13, abs(mod(p.z, 1.9).sub(0.95))).mul(smoothstep(0.64, 0.58, abs(mod(p.x, 2.0).sub(1.0)))); col.assign(select(d.y.greaterThan(0), vec3(0.40).add(tube.mul(office).mul(3.6)), mix(vec3(0.20, 0.12, 0.07), vec3(0.13, 0.13, 0.14), office))); })
+          .ElseIf(t.equal(ty), () => { const tube = smoothstep(0.17, 0.13, abs(mod(p.z, 1.9).sub(0.95))).mul(smoothstep(0.64, 0.58, abs(mod(p.x, 2.0).sub(1.0)))); col.assign(select(d.y.greaterThan(0), vec3(0.34).add(tube.mul(office).mul(3.2)), mix(vec3(0.20, 0.12, 0.07), vec3(0.13, 0.13, 0.14), office))); })
           .Else(() => { const wall = hash1(vec2(room.add(seed), cell.y.add(3.3))); col.assign(mix(mix(vec3(0.55, 0.42, 0.28), vec3(0.34, 0.36, 0.33), wall), vec3(0.52, 0.53, 0.50), office).mul(p.z.div(deep).mul(-0.35).add(1))); });
-        col.mulAssign(soft);
+        // Corners are darker, so the box of the room can be read.
+        const wx = min(p.x, wideR.sub(p.x)), wy = min(p.y, high.sub(p.y)), wz = deep.sub(p.z), corner = max(min(wx, wy), min(max(wx, wy), wz)).max(0); col.mulAssign(soft.mul(exp(corner.mul(-2.4)).mul(-0.5).add(1)));
         // Somebody, a plant, a desk, a lamp: a flat picture standing in the room.
         const who = floor(pick2.y.mul(31.99)), stand = mix(float(1.1), float(1.7), pick.y), tc = stand.div(d.z), pc = o.add(d.mul(tc)), s = ROOM.card.s, cx = pc.x.sub(wideR.mul(pick2.x.mul(0.5).add(0.25))).div(s).add(0.5), cy = pc.y.div(s).oneMinus();
         If(tc.lessThan(t).and(cx.greaterThan(0.02)).and(cx.lessThan(0.98)).and(cy.greaterThan(0.02)).and(cy.lessThan(0.99)).and(light.z.greaterThan(0.25)), () => { const a = roomPic(vec2(mod(who, 8).add(cx).div(8), floor(who.div(8)).add(cy).div(8).add(0.5)), lod); col.assign(col.mul(a.a.oneMinus()).add(a.rgb.mul(soft.mul(0.6).add(0.4)))); });
@@ -106,12 +116,8 @@ export function facadeMaterial(skins: Skins, pics: Pictures): THREE.MeshStandard
         // A television in a dark room.
         const tv = step(hash1(vec2(room.add(seed.mul(9.1)), cell.y.add(0.7))), 0.05).mul(office.oneMinus()).mul(step(light.x, 0.001)), flick = sin(clock.mul(7).add(cell.x.mul(9))).mul(0.12).add(sin(clock.mul(17.3).add(cell.y.mul(5))).mul(0.10)).add(hash1(vec2(floor(clock.mul(1.7)), cell.x.add(cell.y))).mul(0.5)).add(0.4);
         inside.addAssign(vec3(0.20, 0.34, 0.62).mul(tv).mul(flick).mul(p.y.mul(0.2).add(0.4)));
-        // Curtains, a roller blind, slats. They glow from behind and hide the room.
-        const sy = y.div(oh).clamp(0, 1), blind = step(pick.x, 0.27).mul(office.oneMinus()), drop = pick.y.mul(0.75).add(0.2), rolled = smoothstep(-0.01, 0.01, sy.sub(drop.oneMinus())).mul(blind);
-        const drape = step(0.27, pick.x).mul(step(pick.x, 0.66)).mul(office.oneMinus()), side = abs(x).div(ow.mul(0.5)), fold = sin(x.mul(72).add(sin(x.mul(23)).mul(2))).mul(0.3).add(0.7), hung = smoothstep(0.0, 0.05, side.sub(pick.y.mul(0.5).add(0.38)).add(sy.mul(sy).mul(0.16))).mul(drape);
-        const slat = step(pick.x, 0.34).mul(office).mul(smoothstep(-0.005, 0.005, sy.sub(pick.y.mul(0.9).add(0.1).oneMinus()))), slats = smoothstep(0.30, 0.42, abs(fract(y.mul(18)).sub(0.5))).mul(close).mul(0.55);
-        cloth.assign(max(max(rolled, hung), slat.mul(0.8)));
-        inside.assign(mix(inside, tone.mul(power).mul(vec3(0.95, 0.82, 0.62)).mul(sy.mul(0.18).add(0.40)), rolled)); inside.assign(mix(inside, tone.mul(power).mul(vec3(0.9, 0.72, 0.55)).mul(0.42).mul(fold), hung)); inside.assign(mix(inside, tone.mul(power).mul(0.55).mul(slats.oneMinus()), slat.mul(0.85)));
+        const fold = sin(x.mul(72).add(sin(x.mul(23)).mul(2))).mul(0.3).add(0.7), slats = smoothstep(0.30, 0.42, abs(fract(y.mul(18)).sub(0.5))).mul(close).mul(0.55); cloth.assign(max(max(rolled, hung), slat.mul(0.8)));
+        inside.assign(mix(inside, tone.mul(power).mul(vec3(0.95, 0.80, 0.58)).mul(sy.mul(0.20).add(0.30)), rolled)); inside.assign(mix(inside, tone.mul(power).mul(vec3(0.9, 0.68, 0.48)).mul(0.36).mul(fold), hung)); inside.assign(mix(inside, tone.mul(power).mul(0.45).mul(slats.oneMinus()), slat.mul(0.85)));
         glass.assign(mix(patch, inside, close));
       });
       // Frames and bars. Lines thinner than a pixel become a little shade instead of a shimmer.
@@ -129,11 +135,11 @@ export function facadeMaterial(skins: Skins, pics: Pictures): THREE.MeshStandard
       // No two panes sit quite in line, so what they reflect breaks from one to the next.
       const tilt = hash2(cell.add(vec2(3.7, seed))).sub(0.5).mul(mix(float(0.016), float(0.030), office)), wave = vec2(sin(at.y.mul(1.9).add(pick.x.mul(20))), sin(at.x.mul(1.6).add(pick.y.mul(20)))).mul(0.0022);
       fNormal.assign(Nm.add(T.mul(tilt.x.add(wave.x))).add(vec3(0, 1, 0).mul(tilt.y.add(wave.y))).normalize());
-      const cos = dot(V, Nm).negate().clamp(0, 1), through = float(0.05).add(cos.oneMinus().pow(5).mul(0.95)).oneMinus();
+      const facing = dot(V, Nm).negate().clamp(0, 1), through = float(0.05).add(facing.oneMinus().pow(5).mul(0.95)).oneMinus();
       const solid = max(frame, panel.mul(0.75)).toVar();
       albedo.assign(mix(select(curtain, own.mul(0.55), vec3(0.018, 0.021, 0.022)).add(cloth.mul(vec3(0.17, 0.15, 0.12)).mul(close)), select(curtain, own.mul(0.8), own), solid));
       fMetal.assign(mix(mat.z, select(curtain, mat.z, float(0)), solid)); fRough.assign(mix(mat.y, select(curtain, mat.y.mul(1.6), float(0.5)), solid).clamp(0.04, 1));
-      fGlow.assign(glass.mul(through).add(albedo.mul(cityGlow(P, Nm)).mul(select(curtain, float(1), solid.mul(0.6).add(0.2)))));
+      fGlow.assign(glass.mul(through).add(albedo.add(solid.mul(0.012)).mul(cityGlow(P, Nm)).mul(select(curtain, float(1), solid.mul(0.6).add(0.2)))));
     }).Else(() => { albedo.assign(vec3(0.02)); fRough.assign(0.5); fGlow.assign(lit.rgb.mul(lit.rgb).mul(lit.a).mul(lit.a).mul(40)); });
     return vec4(albedo, 1);
   })();
@@ -147,7 +153,7 @@ export function farMaterial(o: { /** Lamplight on the lowest metres, which the r
   m.colorNode = Fn(() => {
     const { P, Nm, T, grid: G, win: Wn, mat, kind, tint, lit, litF } = inputs(), out = vec3(0).toVar(), at = vec2(dot(P, T), P.y).toVar(), wide = fwidth(at).toVar(), own = tint.rgb.mul(tint.rgb).toVar();
     const lamp = o.street ? vec3(1.0, 0.62, 0.32).mul(exp(P.y.sub(3).abs().mul(-0.22)).mul(0.55)) : vec3(0);
-    const wall = own.mul(cityGlow(P, Nm).add(lamp).add(lit.rgb.mul(lit.a).mul(lit.a).mul(select(kind.lessThan(0.5), float(2.4), float(0))))).toVar();
+    const wall = caught(own).mul(cityGlow(P, Nm).add(lamp).add(lit.rgb.mul(lit.a).mul(lit.a).mul(select(kind.lessThan(0.5), float(2.4), float(0))))).toVar();
     If(kind.lessThan(0.5), () => { out.assign(wall); }).ElseIf(kind.lessThan(1.5), () => {
       const local = vec2(at.x.sub(G.z), at.y.sub(G.w)), cell = floor(local.div(G.xy)).toVar(), f = local.sub(cell.mul(G.xy)), sort = Wn.w.div(0.02).add(0.5).floor(), span = mat.x.mul(255).round().max(1), office = step(1.5, sort), seed = litF.y.mul(255).add(1);
       const light = roomLight(floor(cell.x.div(span)), cell.y, seed, litF.x, litF.z, office), y = f.y.sub(Wn.y), inX = Wn.x.mul(0.5).sub(abs(f.x.sub(G.x.mul(0.5)))), inY = min(y, Wn.z.sub(y));
@@ -186,7 +192,7 @@ export function shopMaterial(pics: Pictures): THREE.MeshStandardNodeMaterial {
         .Else(() => { const row = smoothstep(0.17, 0.12, abs(mod(p.z.add(0.5), 1.7).sub(0.85))).mul(smoothstep(0.62, 0.56, abs(mod(p.x, 1.8).sub(0.9)))), tubes = step(0.5, min(abs(which.sub(2)), min(abs(which.sub(6)), abs(which.sub(4))))).mul(step(which, 10.5)), spot = smoothstep(0.13, 0.09, vec2(mod(p.x, 1.5).sub(0.75), mod(p.z.add(0.4), 1.5).sub(0.75)).length()).mul(step(10.5, which)); col.assign(vec3(0.24, 0.215, 0.18).mul(tubes.mul(0.6).add(0.4)).mul(away.mul(-0.4).add(1)).add(vec3(1.9, 1.8, 1.6).mul(row).mul(tubes)).add(vec3(3.2, 2.7, 2.0).mul(spot))); });
       const hang = (layer: number, z: number): void => { If(o.z.lessThan(z - 0.02), () => { const q = o.add(d.mul(float(z).sub(o.z).div(d.z))); If(q.x.greaterThan(0).and(q.x.lessThan(wide)).and(q.y.greaterThan(0)).and(q.y.lessThan(high)), () => { const a = card(layer, vec2(q.x.div(wide), q.y.div(high).oneMinus())); col.assign(col.mul(a.a.oneMinus()).add(a.rgb)); }); }); };
       hang(1, 2.3); hang(2, 0.42);
-      const cos = dot(V, normalGeometry.xyz.normalize()).negate().clamp(0, 1), through = float(0.05).add(cos.oneMinus().pow(5).mul(0.95)).oneMinus();
+      const facing = dot(V, normalGeometry.xyz.normalize()).negate().clamp(0, 1), through = float(0.05).add(facing.oneMinus().pow(5).mul(0.95)).oneMinus();
       const warm = mix(vec3(1.0, 0.80, 0.56), vec3(1.0, 0.93, 0.83), fract(S.z.mul(3.7)));
       fGlow.assign(col.mul(warm).mul(S.w).mul(through)); fRough.assign(0.045);
     }).Else(() => {

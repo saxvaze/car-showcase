@@ -104,7 +104,8 @@ const roofSide = (t: number): V3 => { const p = rail(t); const k = Math.max(0, (
 const crown = keyed([[0, 1.314, -0.52], [0.12, 1.334, -0.36], [0.35, 1.357, -0.03], [0.6, 1.36, 0.36], [0.85, 1.346, 0.72], [1, 1.331, 0.88]]);
 export const roof = smoothNet(((): Surface => {
   const c = coons(screenHead, roofRear, (t) => { const [y, z] = crown(t); return [0, y, z]; }, roofSide);
-  return (u, v) => { const p = c(u, v), k = hump(u) * Math.max(0, 1 - u * v * 1.1); return [p[0] + 0.01 * k * hump(v), p[1] + 0.024 * k * (v - v ** 2.6), p[2]]; };
+  // Away from the two window edges the section is one even arch, flat in the middle and turning down towards the rail.
+  return (u, v) => { const p = c(u, v), t = Math.min(1, Math.min(u, 1 - u) / 0.22), k = t * t * (3 - 2 * t), arch = crown(u)[0] + (roofSide(u)[1] - crown(u)[0]) * (0.35 * v * v + 0.65 * v ** 4.5); return [p[0] + 0.01 * hump(u) * hump(v) * Math.max(0, 1 - u * v * 1.1), p[1] + (arch - p[1]) * k, p[2]]; };
 })(), 15, 13, true);
 
 /** The side window's plane between belt and rail. u from the front pillar to the back, v from the belt up. */
@@ -144,5 +145,10 @@ const seek = (f: Surface & { nu: number; nv: number }, z: number, ok: (p: V3) =>
 };
 /** On the side, at this height. */
 export const onSide = (z: number, y: number): Spot => (y > upper(stationAt(upper, CREASE, z), CREASE)[1] ? seek(upper, z, (p) => p[1] > y || p[0] < 0.75) : seek(lower, z, (p) => p[1] > y));
+/** On the brow, bonnet front or headlamp surround, seen from straight ahead. */
+export const onFront = (x: number, y: number): Spot => {
+  let u = 2, v = 5, du = 2, dv = 5, best = 1e9; for (let r = 0; r < 6; r++) { const u0 = u, v0 = v; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const a = Math.min(4, Math.max(0, u0 + (du * i) / 6)), b = Math.min(12, Math.max(0, v0 + (dv * j) / 6)), p = upper(a, b), d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < best) { best = d; u = a; v = b; } } du /= 4; dv /= 4; }
+  return spot(upper, Math.max(0.02, u), Math.max(0.02, v));
+};
 /** On the bonnet or the boot, at this distance from the middle. */
 export const onTop = (x: number, z: number): Spot => seek(upper, z, (p) => p[0] < x);

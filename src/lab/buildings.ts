@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { createBuildings, createSkyline } from '../city/buildings';
 import { GROUND, tiles, VOLUMES } from '../city/light';
-import { BLOCKS, BOUNDS, KERB, LAMPS, START, WATER_X, WATER_Y } from '../city/plan';
+import { AVENUES, BLOCKS, BOUNDS, KERB, LAMPS, START, STREETS, WATER_X, WATER_Y } from '../city/plan';
 import type { Part } from '../core/types';
 import { Lab, type LabPage } from './lab';
 
@@ -23,7 +23,9 @@ export default (async (engine) => {
   let mine = 0, tris = 0; world.parts.slice(1).forEach((p) => p.object.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { mine++; tris += (m.geometry.index?.count ?? 0) / 3; } }));
   // What the buildings alone cost in this view: draws and triangles of what the camera, the mirror and the car's reflections see.
   const share = () => { const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(world.camera.projectionMatrix, world.camera.matrixWorldInverse)), out = { camera: 0, mirror: 0, tris: 0, probe: 0 }; world.parts.slice(1).forEach((p) => p.object.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !m.visible) return; if (m.layers.isEnabled(3)) out.probe++; if (!f.intersectsObject(m)) return; const n = (m.geometry.index?.count ?? 0) / 3; if (m.layers.isEnabled(0) || m.layers.isEnabled(1)) { out.camera++; out.tris += n; } if (m.layers.isEnabled(0)) { out.mirror++; out.tris += n; } })); return out; };
-  Object.assign(window, { built: { buildings: Math.round(t1 - t0), skyline: Math.round(t2 - t1), lamps: world.lamps.all.length - n0, meshes: mine, triangles: Math.round(tris) }, share });
+  // Drives along every road in both directions and reports the dearest view.
+  const worst = () => { let top = { calls: 0, camera: 0, mirror: 0, probe: 0, tris: 0, at: '' }, tris = 0, where = ''; const cam = world.camera, old = cam.position.clone(), turn = cam.quaternion.clone(), test = (x: number, z: number, dx: number, dz: number) => { cam.position.set(x, 1.6, z); cam.lookAt(x + dx, 1.9, z + dz); cam.updateMatrixWorld(true); world.frame.eye.copy(cam.position); world.parts.slice(1).forEach((p) => p.update?.(world.frame)); const n = share(), at = `${x},${z} to ${dx},${dz}`; if (n.camera + n.mirror > top.calls) top = { ...n, calls: n.camera + n.mirror, at }; if (n.tris > tris) { tris = n.tris; where = at; } }; for (const a of AVENUES) for (let z = -236; z <= 236; z += 12) for (const d of [-1, 1]) test(a.at, z, 0, d); for (const s of STREETS) for (let x = -176; x <= 176; x += 12) for (const d of [-1, 1]) test(x, s.at, d, 0); cam.position.copy(old); cam.quaternion.copy(turn); return { ...top, mostTriangles: tris, where }; };
+  Object.assign(window, { worst, built: { buildings: Math.round(t1 - t0), skyline: Math.round(t2 - t1), lamps: world.lamps.all.length - n0, meshes: mine, triangles: Math.round(tris) }, share });
   lab.look([START.x, 1.6, START.z], [START.x, 6, START.z - 60], 42);
   return lab;
 }) satisfies LabPage;

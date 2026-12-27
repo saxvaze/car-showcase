@@ -49,15 +49,15 @@ export function frontEnd(s: Shape, dark: Shape, lamps: Shape) {
   dark.both(() => {
     dark.skin(range(0.27, 0.71, 4).map((y) => [0, 0.2, 0.4, 0.56, 0.75, 0.86, 0.94, 0.962, 0.964].map((x, i): V3 => [x, y, [-2.4, -2.4, -2.395, -2.39, -2.39, -2.37, -2.3, -2.18, -2.03][i]])), { tag: black, flip: true });
     // Painted-black face between the bonnet's lip and the top bar.
-    dark.skin([0.716, 0.7, 0.66, 0.645].map((y, i) => range(0, 0.545, 8).map((x): V3 => [x, y, -2.47 + 0.03 * (x / 0.5) ** 2 + (i === 0 ? 0.03 : 0)])), { tag: [0.008, 0.008, 0.009, 0.25] });
+    dark.skin([0.716, 0.7, 0.66, 0.645].map((y, i) => range(0, 0.6, 8).map((x): V3 => [x, y, -2.47 + 0.03 * (x / 0.5) ** 2 + (i === 0 ? 0.03 : 0)])), { tag: [0.008, 0.008, 0.009, 0.25] });
   });
 
   s.both(() => {
     // Top bar and the long gull-wing bar.
-    s.sweep(range(0, 0.535, 14).map((x): V3 => [x, 0.65, -2.462 + 0.03 * (x / 0.5) ** 2]), even(through<V2>([[-0.02, -0.013], [0.004, -0.0145], [0.015, -0.006], [0.014, 0.005], [0.002, 0.014], [-0.02, 0.013]], false), 14) as V2[], [0, 0, -1]);
+    s.sweep(range(0, 0.6, 14).map((x): V3 => [x, 0.652, -2.466 + 0.03 * (x / 0.5) ** 2]), even(through<V2>([[-0.02, -0.0175], [0.003, -0.019], [0.0155, -0.009], [0.0165, 0.004], [0.008, 0.0155], [-0.02, 0.0175]], false), 18) as V2[], [0, 0, -1]);
     const G = range(0, 1, 100).map((t) => gull(t)), g = G.map(([x, y, z]): V3 => [x, y, z]);
     const wing = even(through<V2>([[-0.045, 0.012], [-0.02, 0.0175], [0.004, 0.0135], [0.0145, 0.0], [0.009, -0.0125], [-0.012, -0.0175], [-0.045, -0.015]]), 22).reverse() as V2[];
-    s.sweep(g, wing, (i) => { const a = g[Math.max(0, i - 1)], b = g[Math.min(100, i + 1)], d = unit([b[0] - a[0], 0, b[2] - a[2]]); return i < 1 ? [0, 0, -1] : [-d[2], 0, d[0]].map((c) => -c * -1) as V3; }, { caps: true, scale: (t) => gull(t)[3] });
+    s.sweep(g, wing, (i) => { const a = g[Math.max(0, i - 1)], b = g[Math.min(100, i + 1)], d = unit([b[0] - a[0], 0, b[2] - a[2]]); return i < 1 ? [0, 0, -1] : [d[2], 0, -d[0]]; }, { caps: true, scale: (t) => gull(t)[3] });
   });
 
   // The jewelled mesh: thin bars crossing, a bright bead on every crossing, two storeys with the same rhythm.
@@ -65,10 +65,10 @@ export function frontEnd(s: Shape, dark: Shape, lamps: Shape) {
   s.both(() => {
     const wire = (p: V3[], w: number, out: V3 | ((i: number) => V3)) => s.sweep(p, [[-0.006, -w], [0.002, -w], [0.0042, 0], [0.002, w], [-0.006, w]], out, { sharp: [2] });
     const top = [0.622, 0.589, 0.556, 0.523];
-    for (const y of top) wire(range(0, 0.55, 10).map((x) => [x, y, upperZ(x)]), 0.0017, [0, 0, -1]);
-    for (let i = 0; i < 11; i++) { const x = 0.0245 + i * 0.049; wire([0.642, 0.6, 0.55, 0.49].map((y) => [x, y, upperZ(x) - 0.002]), 0.0019, [0, 0, -1]); for (const y of top) s.lathe(bead, 9, aim([x, y, upperZ(x) - 0.004], [0, 0.12, -1])); }
+    for (const y of top) wire(range(0, 0.6, 10).map((x) => [x, y, upperZ(x)]), 0.0017, [0, 0, -1]);
+    for (let i = 0; i < 12; i++) { const x = 0.0245 + i * 0.049; wire([0.642, 0.6, 0.55, 0.49].map((y) => [x, y, upperZ(x) - 0.002]), 0.0019, [0, 0, -1]); for (const y of top) s.lathe(bead, 9, aim([x, y, upperZ(x) - 0.004], [0, 0.12, -1])); }
     // A second, finer layer deeper in.
-    for (const y of [0.605, 0.572, 0.539, 0.506]) wire(range(0, 0.55, 6).map((x) => [x, y, upperZ(x) + 0.03]), 0.0035, [0, 0, -1]);
+    for (const y of [0.605, 0.572, 0.539, 0.506]) wire(range(0, 0.6, 6).map((x) => [x, y, upperZ(x) + 0.03]), 0.0035, [0, 0, -1]);
 
     // Lower storey follows the bar round the corner; its height closes towards the wheel.
     const lane = keyed([[0, 0, -2.475, 0.35, 0.452], [0.44, 0.44, -2.468, 0.35, 0.452], [0.72, 0.72, -2.47, 0.39, 0.45], [0.86, 0.85, -2.452, 0.425, 0.45], [0.97, 0.93, -2.38, 0.43, 0.456], [1.1, 0.962, -2.27, 0.422, 0.462], [1.33, 0.968, -2.05, 0.42, 0.472]]);
@@ -77,11 +77,17 @@ export function frontEnd(s: Shape, dark: Shape, lamps: Shape) {
     for (const k of [0.12, 0.42, 0.72, 0.97]) { const p = range(0, 1.32, 70).map((t): V3 => { const [x, z, a, b] = lane(t); return [x, a + (b - a) * k, z]; }); wire(p, 0.0017, (i) => face((1.32 * i) / 70)); }
     for (let i = 0; i < 23; i++) { const t = 0.0245 + i * 0.049, [x, z, a, b] = lane(t), f = face(t); wire([1, 0.66, 0.33, 0].map((k): V3 => [x + f[0] * 0.002, a + (b - a) * k, z + f[2] * 0.002]), 0.0019, f); if (t < 0.9) for (const k of [0.12, 0.42, 0.72]) s.lathe(bead, 9, aim([x + f[0] * 0.004, a + (b - a) * k, z + f[2] * 0.004], add(f, [0, 0.12, 0]))); }
     // Five bright blocks at the side, just ahead of the wheel.
-    for (let i = 0; i < 5; i++) { const t = 1.1 + i * 0.047, [x, z, a, b] = lane(t); s.box(0.012, (b - a) * 0.8, 0.034, 0.004, place(x + 0.006, (a + b) / 2, z, 0, 0, 0)); }
+    for (let i = 0; i < 5; i++) {
+      const t = 1.1 + i * 0.047, [x, z, a, b] = lane(t), y = (a + b) / 2, h = (b - a) * 0.46, w = 0.0205, r = 0.004, ring: V3[] = [];
+      for (const [cy, cz, a0] of [[1, 1, 0], [1, -1, 1], [-1, -1, 2], [-1, 1, 3]]) for (let j = 0; j <= 3; j++) { const g = ((a0 + j / 3) * Math.PI) / 2; ring.push([x + 0.012, y + cy * (h - r) + Math.cos(g) * r, z + cz * (w - r) + Math.sin(g) * r]); }
+      ring.push(ring[0]); s.sweep(ring, [[-0.014, -0.0028], [0.001, -0.0028], [0.0035, 0], [0.001, 0.0028], [-0.014, 0.0028]], [1, 0, 0], { closed: true });
+      // A cushion of bright metal in each frame, split by a thin bar.
+      s.skin(range(-1, 1, 6).map((p) => range(-1, 1, 6).map((q): V3 => [x + 0.001 + 0.01 * (1 - p ** 4) * (1 - q ** 4), y + p * h * 0.86, z + q * w * 0.84])), { flip: true }); s.box(0.004, 0.0035, 2 * w, 0.001, place(x + 0.0125, y, z));
+    }
   });
 
   // Plate frame.
-  const w = 0.168, h = 0.092, rim: V3[] = []; for (const [cx, cy, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 5; i++) { const a = ((a0 + i / 5) * Math.PI) / 2; rim.push([cx * (w - 0.016) + Math.cos(a) * 0.016, 0.318 + cy * (h - 0.016) + Math.sin(a) * 0.016, -2.606]); }
+  const w = 0.16, h = 0.087, rim: V3[] = []; for (const [cx, cy, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 5; i++) { const a = ((a0 + i / 5) * Math.PI) / 2; rim.push([cx * (w - 0.016) + Math.cos(a) * 0.016, 0.318 + cy * (h - 0.016) + Math.sin(a) * 0.016, -2.606]); }
   rim.push(rim[0]); s.sweep(rim, [[-0.012, -0.008], [0.004, -0.008], [0.0075, 0], [0.004, 0.008], [-0.012, 0.008]], [0, 0, -1], { closed: true });
   s.box(2 * w, 2 * h, 0.02, 0.004, place(0, 0.318, -2.594));
 }

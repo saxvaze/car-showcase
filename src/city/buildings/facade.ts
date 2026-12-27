@@ -1,5 +1,5 @@
 import { rng, type Rng } from '../../core/math';
-import { covered } from '../signs/plan';
+import { covered, SIGNS } from '../signs/plan';
 import type { Side } from '../plan';
 import type { Mass, Tier } from './massing';
 import { WINDOW } from './material';
@@ -13,9 +13,9 @@ const WALLS: Record<string, RGB[]> = {
   brick: [[0.235, 0.115, 0.082], [0.155, 0.098, 0.076], [0.32, 0.235, 0.155], [0.27, 0.145, 0.10], [0.38, 0.35, 0.30], [0.135, 0.088, 0.074]],
   limestone: [[0.40, 0.345, 0.27], [0.335, 0.30, 0.25], [0.43, 0.385, 0.315], [0.30, 0.245, 0.185]],
   deco: [[0.38, 0.315, 0.24], [0.275, 0.235, 0.20], [0.41, 0.37, 0.315], [0.165, 0.125, 0.10], [0.32, 0.215, 0.145]],
-  modern: [[0.40, 0.375, 0.335], [0.205, 0.205, 0.205], [0.46, 0.43, 0.38], [0.085, 0.085, 0.09], [0.29, 0.25, 0.205]],
-  glass: [[0.075, 0.095, 0.10], [0.135, 0.092, 0.05], [0.045, 0.085, 0.115], [0.042, 0.042, 0.046], [0.07, 0.115, 0.10]],
-  castiron: [[0.37, 0.335, 0.27], [0.055, 0.085, 0.07], [0.155, 0.185, 0.205], [0.24, 0.205, 0.165], [0.33, 0.245, 0.18]],
+  modern: [[0.40, 0.375, 0.335], [0.205, 0.205, 0.205], [0.46, 0.43, 0.38], [0.115, 0.113, 0.115], [0.29, 0.25, 0.205]],
+  glass: [[0.075, 0.095, 0.10], [0.135, 0.092, 0.05], [0.045, 0.085, 0.115], [0.055, 0.055, 0.06], [0.07, 0.115, 0.10]],
+  castiron: [[0.37, 0.335, 0.27], [0.085, 0.13, 0.108], [0.155, 0.185, 0.205], [0.24, 0.205, 0.165], [0.33, 0.245, 0.18]],
   brownstone: [[0.225, 0.142, 0.103], [0.265, 0.175, 0.125], [0.18, 0.122, 0.095], [0.33, 0.255, 0.185], [0.36, 0.33, 0.28], [0.21, 0.205, 0.19]],
 };
 export const IRON: Brush = { tint: [0.022, 0.023, 0.025], layer: L.metal, rough: 0.8, metal: 0.25 };
@@ -26,7 +26,7 @@ export function build(m: Mass, main: Shape, far: Shape, fine: (side: Side) => Sh
   const wall: Brush = { tint: t, layer: s === 'brick' ? L.brick : s === 'limestone' ? L.ashlar : s === 'castiron' ? L.metal : L.stone, rough: s === 'castiron' ? 0.95 : 1 };
   const trim: Brush = s === 'brick' ? { tint: r.pick(STONE_TRIM), layer: L.stone, rough: 1 } : { ...wall, layer: s === 'castiron' ? L.metal : L.stone, tint: [Math.min(0.5, t[0] * 1.12), Math.min(0.5, t[1] * 1.1), Math.min(0.5, t[2] * 1.08)] };
   const frame = r.pick<RGB>([[0.42, 0.40, 0.35], [0.03, 0.045, 0.038], [0.05, 0.045, 0.042], [0.10, 0.05, 0.035], [0.30, 0.31, 0.30]]);
-  return { m, main, far, fine, r, wall, trim, iron: IRON, frame, warm: office ? (r.chance(0.2) ? r.range(0.12, 0.3) : r.range(0.42, 0.78)) : r.range(0.74, 0.98), share: office ? r.range(0.24, 0.42) : r.range(0.36, 0.5), power: office ? r.range(0.34, 0.58) : r.range(0.42, 0.62), seed: r(), variant: r.int(0, 2) };
+  return { m, main, far, fine, r, wall, trim, iron: IRON, frame, warm: office ? (r.chance(0.16) ? r.range(0.1, 0.28) : r.range(0.42, 0.78)) : r.range(0.68, 0.94), share: office ? r.range(0.38, 0.58) : r.range(0.36, 0.5), power: office ? r.range(0.36, 0.56) : r.range(0.42, 0.6), seed: r(), variant: r.int(0, 2) };
 }
 
 interface Spec { bay: number; floor: number; ow: number; sill: number; oh: number; recess: number; kind: number; rooms: number; margin?: number; wall: Brush; spandrel?: Brush; /** How far the panels between floors stand behind the piers. */ back?: number; /** How far pier `i` stands out. */ pier?: (i: number, n: number) => number; share?: number; rough?: number; metal?: number; tint?: RGB }
@@ -180,7 +180,8 @@ const modern: Styler = (b, f, t, y0, street) => {
 /** Walls that face yards and neighbours: plain brick, few windows, often none. */
 const rear: Styler = (b, f, t, y0) => {
   const r = rng(b.m.lot.seed ^ f.side.charCodeAt(0)), s = b.main, w: Brush = b.m.lot.style === 'brick' || b.m.lot.style === 'brownstone' ? b.wall : { tint: r.pick<RGB>([[0.16, 0.10, 0.075], [0.21, 0.165, 0.12], [0.24, 0.215, 0.18]]), layer: L.brick, rough: 1 };
-  if (r.chance(0.35) || t.y1 - y0 < 5) { s.brush = w; s.flat(f, 0, f.len, y0, t.y1); b.far.brush = w; b.far.flat(f, 0, f.len, y0, t.y1); return; }
+  // A painted advertisement needs the bare wall.
+  if (r.chance(0.35) || t.y1 - y0 < 5 || SIGNS.some((q) => q.lot === b.m.lot.id && q.side === f.side && q.kind === 'poster')) { s.brush = w; s.flat(f, 0, f.len, y0, t.y1); b.far.brush = w; b.far.flat(f, 0, f.len, y0, t.y1); return; }
   gridWall(b, s, f, 0, f.len, y0, t.y1, { bay: r.range(3.2, 4.6), floor: 3.35, ow: 1.06, sill: 0.9, oh: 1.5, recess: 0.16, kind: WINDOW.sash, rooms: 1, margin: 1.4, wall: w, share: 0.3 });
 };
 
@@ -189,13 +190,19 @@ const STYLES = { brick, limestone, castiron, deco, glass, modern, brownstone: br
 /** All upper walls of one building, from the top of its ground zone. `house`: the street side is a row house and has been built already. */
 export function facades(b: Build, house = false) {
   const { m } = b, style = m.lot.style, slick = style === 'glass' || style === 'modern' || style === 'deco';
+  // Some towers have their upper steps floodlit from the ledge below, some of the glass ones wear a line of light.
+  const show = rng(m.lot.seed ^ 0x51f), top = m.tiers.length - 1, proud = m.lot.h > 62 && style !== 'glass' && show.chance(0.5), color = show.pick<RGB>([[1, 0.74, 0.44], [1, 0.80, 0.54], [1, 0.68, 0.36], [0.66, 0.82, 1]]);
   m.tiers.forEach((t, i) => {
     if (m.lot.landmark === 'crown' && i > 0) return;
+    const flood = proud && i === top && i > 0 && t.y1 - t.y0 < 70; b.main.flood = flood ? { y0: t.y0, y1: t.y1 + 6, color, k: 0.72 } : null;
+    if (flood) for (const side of ['n', 's', 'e', 'w'] as Side[]) { const f = faceOf(t, side); b.main.glowing(color, 9, () => { for (let u = 1.2; u < f.len - 1.2; u += 4.4) b.main.bar(f, u, u + 0.9, t.y0 + 0.5, t.y0 + 0.62, 0.5, 0.7, 'lrt'); }); }
+    if (style === 'glass' && i === top && m.lot.h > 80 && show.chance(0.45)) { const line = show.pick<RGB>([[1, 0.88, 0.70], [0.55, 0.78, 1], [1, 0.66, 0.34]]); for (const s of [b.main, b.far]) s.glowing(line, 2.2, () => s.ring(t, 'nesw', [[0.09, 0], [0.09, 0.5]], t.y1 - 0.6)); }
     for (const side of ['n', 's', 'e', 'w'] as Side[]) {
       const street = m.lot.faces.includes(side); if (street && house) continue; let y0 = i === 0 ? (street ? m.base : 0) : t.y0; if (!street) y0 = Math.max(y0, m.cover[side] > 0 ? m.cover[side] - 0.4 : i === 0 ? 9 : 0); if (y0 > t.y1 - 1.2) continue;
       const f = faceOf(t, side); (!street && !slick ? rear : STYLES[style])(b, f, t, y0, street, i === m.tiers.length - 1);
     }
     if (house) parapet(b, t, 0.55); else tops(b, t, i === m.tiers.length - 1);
+    b.main.flood = null;
   });
 }
 

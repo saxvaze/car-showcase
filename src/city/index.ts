@@ -6,11 +6,12 @@ import { Headlamps } from './headlamps';
 import { GROUND, tiles, VOLUMES } from './light';
 import { START } from './plan';
 
-export interface City { world: World; car: CarModel; lights: Headlamps; people: Part & { onFlash?: (at: THREE.Vector3) => void }; train: { z: number; on: boolean } }
+export interface City { world: World; car: CarModel; lights: Headlamps; people: Part & { onFlash?: (at: THREE.Vector3) => void }; train: { z: number; on: boolean }; /** Milliseconds each step of building took. */ took: Record<string, number> }
 
 /** Builds the whole place, one part after another, so the loading screen can show true progress. */
 export async function createCity(engine: Engine, entry: CarEntry, paint: string, tell: (share: number, label: string) => void): Promise<City> {
-  const world = new World(engine), { kit } = world, breathe = () => new Promise((r) => setTimeout(r)), step = async (share: number, label: string) => { tell(share, label); await breathe(); };
+  const world = new World(engine), { kit } = world, breathe = () => new Promise((r) => setTimeout(r)), took: Record<string, number> = {}; let at = performance.now(), doing = 'Opening';
+  const step = async (share: number, label: string) => { const now = performance.now(); took[doing] = Math.round(now - at); at = now; doing = label; tell(share, label); await breathe(); };
   world.frame.focus.set(START.x, 0, START.z);
   await step(0.02, 'Laying the streets');
   const [{ createStreet, train }, { createBuildings, createSkyline }, { createSigns }, { createFleet }, { createTraffic }, { createPeople }] = await Promise.all([import('./street'), import('./buildings'), import('./signs'), import('../traffic/models'), import('../traffic'), import('../people')]);
@@ -25,8 +26,8 @@ export async function createCity(engine: Engine, entry: CarEntry, paint: string,
   await world.bake(VOLUMES, GROUND, tiles(), (s) => tell(0.64 + s * 0.2, 'Letting the light bounce'));
   await step(0.85, 'Polishing the glass'); world.capture([START.x, 6, 60], 1);
   await step(0.88, 'Warming the engine'); await world.prepare();
-  tell(1, 'Ready');
-  return { world, car, lights, people, train };
+  await step(1, 'Ready');
+  return { world, car, lights, people, train, took };
 }
 
 export const NO_LIGHTS: CarLights = { head: false, brake: false, reverse: false, left: false, right: false };

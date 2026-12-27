@@ -25,7 +25,7 @@ export function geometries(): Record<Name, THREE.BufferGeometry> {
   underneath(dark, paint, arch); chrome.both(() => mouldings(chrome, arch)); details(chrome, dark); wipers(chrome, dark, windscreen);
   frontEnd(chrome, dark, lamps); rearEnd(chrome, dark, lamps, paint); interior(hide, dark, chrome, decal); panes(glass);
   const plate = (y: number, z: number, w: number, h: number, back: boolean) => decal.skin([1, 0].map((b) => [0, 1].map((a): V3 => [(back ? 1 : -1) * (a - 0.5) * w, y + (b - 0.5) * h, z])), { uv: (i, j) => [PLATE[0] + (PLATE[2] - PLATE[0]) * j, PLATE[1] + (PLATE[3] - PLATE[1]) * (1 - i)] });
-  plate(0.318, -2.6055, 0.304, 0.152, false); plate(0.383, 3.1225, 0.304, 0.152, true);
+  plate(0.318, -2.6055, 0.292, 0.146, false); plate(0.383, 3.1225, 0.272, 0.136, true);
   const w = wheel();
   cache = { paint: paint.geometry(), chrome: chrome.geometry(), dark: dark.geometry(), hide: hide.geometry(), glass: glass.geometry(), lamps: lamps.geometry(), decal: decal.geometry(), tyre: w.rubber.geometry(), cover: w.bright.geometry() };
   return cache;

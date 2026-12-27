@@ -2,11 +2,12 @@ import * as THREE from 'three/webgpu';
 import type { Bounce, LampSpec } from '../../core/types';
 import { rng, type Rng } from '../../core/math';
 import { KERB, type Side } from '../plan';
+import { covered } from '../signs/plan';
 import { gridWall, SMALL, type Build } from './facade';
 import { SHOP_H, SHOPS, type Front, type ShopKind } from './massing';
 import { WINDOW } from './material';
 import type { Panes } from './panes';
-import { at, faceOf, snap, type Brush, type Face, type RGB, type Shape } from './shape';
+import { alongOf, at, faceOf, snap, type Brush, type Face, type RGB, type Shape } from './shape';
 import { LAYER_OF as L } from './textures';
 
 export interface Shine { lamps: LampSpec[]; bounce: Bounce[] }
@@ -89,9 +90,9 @@ function shop(b: Build, f: Face, s: Shape, fr: Front, a: number, c: number, pane
 /** The board with the name, its frame, and little lamps bent over it. */
 function name(b: Build, f: Face, s: Shape, fr: Front, a: number, c: number, panes: Panes, wood: Brush, r: Rng, power: number) {
   const main = b.main, v0 = 3.42, v1 = 4.12; main.brush = wood; main.bar(f, a, c, 3.3, SHOP_H - 0.28, -0.12, 0.0, 'b');
-  panes.board(f, a + 0.09, c - 0.09, v0, v1, 0.06, fr.name, power);
+  if (fr.name >= 0) panes.board(f, a + 0.09, c - 0.09, v0, v1, 0.06, fr.name, power); else main.flat(f, a + 0.09, c - 0.09, v0, v1, 0.05);
   s.brush = wood; s.block(f, a + 0.02, c - 0.02, v1, v1 + 0.075, 0, 0.12, 0.02); s.block(f, a + 0.02, c - 0.02, v0 - 0.075, v0, 0, 0.1, 0.02); s.block(f, a + 0.02, a + 0.1, v0, v1, 0, 0.1, 0.02); s.block(f, c - 0.1, c - 0.02, v0, v1, 0, 0.1, 0.02); s.mould(f, a, c, SMALL, v1 + 0.075);
-  if (power > 0.5 && r.chance(0.5)) { const n = Math.max(2, Math.round((c - a) / 1.7)); for (let i = 0; i < n; i++) { const u = a + ((i + 0.5) / n) * (c - a); s.brush = { tint: [0.03, 0.03, 0.03], layer: L.metal, rough: 0.6, metal: 0.4 }; s.rod(at(f, u, v1 + 0.18, 0.05), at(f, u, v1 + 0.34, 0.2), 0.012, 4); s.rod(at(f, u, v1 + 0.34, 0.2), at(f, u, v1 + 0.24, 0.32), 0.012, 4); const [x, , z] = at(f, u, 0, 0.32); s.lathe(x, z, [[0.1, v1 + 0.12], [0.075, v1 + 0.2], [0.025, v1 + 0.25]], 8); s.glowing([1, 0.78, 0.48], 12, () => s.lathe(x, z, [[0.001, v1 + 0.125], [0.085, v1 + 0.13]], 8, false)); } }
+  if (power > 0.5 && r.chance(0.5)) { const n = Math.max(2, Math.round((c - a) / 1.7)); for (let i = 0; i < n; i++) { const u = a + ((i + 0.5) / n) * (c - a); if (covered(b.m.lot.id, f.side, alongOf(f, u), v1 + 0.25, 0.3, 0.5)) continue; s.brush = { tint: [0.03, 0.03, 0.03], layer: L.metal, rough: 0.6, metal: 0.4 }; s.rod(at(f, u, v1 + 0.18, 0.05), at(f, u, v1 + 0.34, 0.2), 0.012, 4); s.rod(at(f, u, v1 + 0.34, 0.2), at(f, u, v1 + 0.24, 0.32), 0.012, 4); const [x, , z] = at(f, u, 0, 0.32); s.lathe(x, z, [[0.1, v1 + 0.12], [0.075, v1 + 0.2], [0.025, v1 + 0.25]], 8); s.glowing([1, 0.78, 0.48], 12, () => s.lathe(x, z, [[0.001, v1 + 0.125], [0.085, v1 + 0.13]], 8, false)); } }
 }
 
 /** Striped cloth over the pavement, high enough to walk under. */

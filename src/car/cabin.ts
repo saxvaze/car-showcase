@@ -1,4 +1,4 @@
-import { add, aim, even, mix3, place, range, type Shape, through, type Tag, type V2, type V3 } from './geo';
+import { add, aim, even, place, range, type Shape, through, type Tag, type V2, type V3 } from './geo';
 import { onRow, LINE, roof, screenFoot, sideGlass } from './shape';
 
 /** Leather tags: how light it is, how strong the pleats are, occlusion, spare. */
@@ -26,28 +26,31 @@ export function interior(hides: Shape, dark: Shape, s: Shape, decal: Shape) {
     const card = (z: number, y: number): V3 => { const b = onRow(LINE, z).p; return [Math.min(b[0], 0.88) - 0.05 - 0.035 * Math.max(0, 0.75 - y), y, z]; };
     hides.skin(range(-0.7, 1.42, 34).map((z) => [0.94, 0.925, 0.9, 0.8, 0.7, 0.55, 0.42, 0.3].map((y, j): V3 => { const p = card(z, Math.min(y, onRow(LINE, z).p[1] - 0.003)); return [p[0] + (j === 0 ? 0.035 : j === 1 ? 0.008 : 0), p[1], p[2]]; })), { tag: (_, j) => hide(1, j > 3 ? 1 : 0, 0.8), uv: (i, j) => [i * 0.062, j / 7], flip: false });
     cushion(hides, [[0.0, 0.665], [0.03, 0.7], [0.25, 0.705], [0.42, 0.7], [0.45, 0.665], [0.4, 0.63], [0.05, 0.63]], 0.74, 0.83, 0.025, hide(1.05));
-    for (const y of [0.76, 0.785]) s.sweep([-0.42, -0.1, 0.25, 0.53].map((z): V3 => add(card(z, y), [-0.001, 0, 0])), [[-0.003, -0.004], [0.002, -0.004], [0.004, 0], [0.002, 0.004], [-0.003, 0.004]], [-1, 0, 0], { caps: true }); s.sweep([0.62, 0.9, 1.15].map((z): V3 => add(card(z, 0.775), [-0.001, 0, 0])), [[-0.003, -0.008], [0.002, -0.008], [0.004, 0], [0.002, 0.008], [-0.003, 0.008]], [-1, 0, 0], { caps: true });
+    for (const k of [0, 1]) s.sweep(even(through<V3>([[-0.62, 0.79], [-0.34, 0.79], [-0.27, 0.775], [-0.24, 0.72]].map(([z, y]) => add(card(z + k * 0.018, y - (z < -0.3 ? k * 0.018 : 0)), [-0.001, 0, 0]))), 20), [[-0.003, -0.004], [0.002, -0.004], [0.004, 0], [0.002, 0.004], [-0.003, 0.004]], [-1, 0, 0], { caps: true });
+    for (const y of [0.76, 0.785]) s.sweep([0.02, 0.15, 0.35, 0.53].map((z): V3 => add(card(z, y), [-0.001, 0, 0])), [[-0.003, -0.004], [0.002, -0.004], [0.004, 0], [0.002, 0.004], [-0.003, 0.004]], [-1, 0, 0], { caps: true }); s.sweep([0.62, 0.9, 1.15].map((z): V3 => add(card(z, 0.775), [-0.001, 0, 0])), [[-0.003, -0.008], [0.002, -0.008], [0.004, 0], [0.002, 0.008], [-0.003, 0.008]], [-1, 0, 0], { caps: true });
     { const c = card(-0.12, 0.735); s.lathe([[0.017, 0], [0.016, 0.01], [0.006, 0.016], [0, 0.016]], 16, aim(c, [-1, 0, 0])); s.tube([add(c, [-0.016, 0, 0]), add(c, [-0.024, 0.03, 0.03]), add(c, [-0.03, 0.045, 0.06])], 0.005, 8); }
     // Dashboard: padded top reaching to the glass, rounded brow, face falling away.
     const X = range(0, 0.83, 16);
     hides.skin(X.map((x) => { let t = 0, u = 1; for (let i = 0; i < 24; i++) { const m = (t + u) / 2; if (screenFoot(m)[0] < x) t = m; else u = m; } const f = screenFoot(Math.min(t, 0.86)), lipZ = -0.5 - 0.03 * (1 - (x / 0.83) ** 2) - (x > 0.76 ? (x - 0.76) * 1.2 : 0), z0 = Math.min(f[2] + 0.02, lipZ - 0.08); return [[x, f[1] - 0.016, z0], [x, 0.952, (z0 * 2 + lipZ) / 3], [x, 0.964, z0 * 0.25 + lipZ * 0.75], [x, 0.958, lipZ - 0.02], [x, 0.94, lipZ], [x, 0.918, lipZ - 0.012], [x, 0.905, lipZ - 0.04]] as V3[]; }), { tag: hide(0.95, 0, 0.9), flip: false });
     hides.skin(X.map((x) => [[x, 0.905, -0.57], [x, 0.8, -0.565], [x, 0.76, -0.575], [x, 0.7, -0.6], [x, 0.6, -0.68]] as V3[]), { tag: hide(0.7, 0, 0.6), flip: false });
   });
-  // Instrument face for the driver, bright panel for the passenger.
-  s.sweep([[-0.13, 0.862, -0.566], [0.74, 0.862, -0.566]], even(through<V2>([[-0.01, -0.034], [0.006, -0.03], [0.012, -0.012], [0.009, 0], [0.012, 0.012], [0.006, 0.03], [-0.01, 0.034]]), 16) as V2[], [0, 0, 1], { caps: true, flip: false });
-  for (const y of [0.822, 0.9]) s.sweep([[-0.78, y, -0.56], [0.78, y, -0.56]], [[-0.006, -0.004], [0.004, -0.004], [0.007, 0], [0.004, 0.004], [-0.006, 0.004]], [0, 0, 1], { caps: true });
-  dark.box(0.56, 0.068, 0.012, 0.004, place(-0.45, 0.861, -0.567), { tag: BLACK });
-  const card2 = (x: number, y: number, z: number, w: number, h: number, u: [number, number, number, number], glow: number, tilt = 0) => decal.skin([1, 0].map((b) => [0, 1].map((a): V3 => [x + (a - 0.5) * w, y + (b - 0.5) * h * Math.cos(tilt), z - (b - 0.5) * h * Math.sin(tilt)])), { uv: (i, j) => [u[0] + (u[2] - u[0]) * j, u[1] + (u[3] - u[1]) * (1 - i)], tag: [glow, 0, 0, 0] });
-  card2(-0.45, 0.861, -0.5595, 0.4, 0.058, [0, 0.5, 0.5, 0.625], 1);
-  for (const [x, u] of [[-0.735, 0.5], [-0.165, 0.625]]) { card2(x, 0.861, -0.5585, 0.058, 0.058, [u, 0.5, u + 0.125, 0.625], 1); s.lathe([[0.037, 0], [0.036, 0.008], [0.032, 0.011], [0.0305, 0.004]], 32, aim([x, 0.861, -0.563], [0, 0, 1])); }
+  // Two long bright frames let into the dash: dials for the driver, a dark lacquered panel for the passenger, a double band below.
+  const loop = (x0: number, x1: number, y: number, h: number, z: number, w: number) => { const p: V3[] = []; for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + (i / 12) * Math.PI; p.push([x1 - h + Math.cos(a) * h, y + Math.sin(a) * h, z]); } for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 + (i / 12) * Math.PI; p.push([x0 + h + Math.cos(a) * h, y + Math.sin(a) * h, z]); } p.push(p[0]); s.sweep(p, [[-0.02, -w], [0.004, -w], [0.008, 0], [0.004, w], [-0.02, w]], [0, 0, 1], { closed: true }); };
+  loop(-0.79, -0.115, 0.866, 0.041, -0.562, 0.0045); loop(-0.075, 0.76, 0.866, 0.041, -0.562, 0.0045);
+  dark.box(0.66, 0.074, 0.012, 0.004, place(-0.452, 0.866, -0.569), { tag: BLACK }); dark.box(0.82, 0.074, 0.012, 0.004, place(0.342, 0.866, -0.567), { tag: [0.035, 0.003, 0.006, 0.16] });
+  for (const y of [0.852, 0.866, 0.88]) s.sweep([[0.2, y, -0.56], [0.72, y, -0.56]], [[-0.004, -0.0016], [0.002, -0.0016], [0.0034, 0], [0.002, 0.0016], [-0.004, 0.0016]], [0, 0, 1], { caps: true }); s.box(0.16, 0.05, 0.01, 0.003, place(0.04, 0.866, -0.56));
+  for (const [y, w] of [[0.808, 0.007], [0.79, 0.004]]) s.sweep([[-0.79, y, -0.56], [0.78, y, -0.56]], [[-0.006, -w], [0.004, -w], [0.009, 0], [0.004, w], [-0.006, w]], [0, 0, 1], { caps: true });
+  const card2 = (x: number, y: number, z: number, w: number, h: number, u: [number, number, number, number], glow: number) => decal.skin([1, 0].map((b) => [0, 1].map((a): V3 => [x + (a - 0.5) * w, y + (b - 0.5) * h, z])), { uv: (i, j) => [u[0] + (u[2] - u[0]) * j, u[1] + (u[3] - u[1]) * (1 - i)], tag: [glow, 0, 0, 0] });
+  card2(-0.45, 0.866, -0.5615, 0.42, 0.06, [0, 0.5, 0.5, 0.625], 1);
+  for (const [x, u] of [[-0.735, 0.5], [-0.165, 0.625]]) { card2(x, 0.866, -0.5595, 0.06, 0.06, [u, 0.5, u + 0.125, 0.625], 1); s.lathe([[0.039, 0], [0.038, 0.01], [0.034, 0.014], [0.0315, 0.005]], 32, aim([x, 0.866, -0.565], [0, 0, 1])); }
 
-  // Steering wheel: thin and large, burgundy above and black below, two bright spokes and a horn ring.
-  const c: V3 = [-0.43, 0.945, -0.115], ax: V3 = [0, 0.42, 0.907], e1: V3 = [1, 0, 0], e2: V3 = [0, 0.907, -0.42], at = (r: number, a: number, h = 0): V3 => add(add(add(c, e1, Math.cos(a) * r), e2, Math.sin(a) * r), ax, h);
-  hides.tube(range(0, Math.PI * 2, 80).map((a) => at(0.205, a)), 0.0115, 10, { closed: true, caps: false, tag: (i) => hide(Math.sin((i / 80) * Math.PI * 2) > -0.25 ? 1.5 : 0.12, 0, 1) });
-  s.tube(range(Math.PI * 1.04, Math.PI * 1.96, 36).map((a) => at(0.135, a, 0.012)), 0.0042, 8);
-  for (const a of [-0.16, Math.PI + 0.16]) s.tube([at(0.03, a, -0.012), at(0.09, a, -0.008), at(0.137, a, 0.006), at(0.2, a, 0)], (t) => 0.0085 - 0.0035 * t, 8);
-  s.lathe([[0.034, -0.02], [0.036, -0.006], [0.032, 0.008], [0.02, 0.016], [0, 0.019]], 28, aim(at(0, 0, 0), ax)); hides.tube([at(0, 0, -0.02), at(0, 0, -0.42)], 0.028, 14, { tag: hide(0.8) });
-  s.tube([at(0.03, Math.PI, -0.07), at(0.16, Math.PI * 0.97, -0.05)], 0.004, 8);
+  // Steering wheel: thin, large and deeply dished; burgundy above and black below, two slim spokes, a full bright horn ring.
+  const c: V3 = [-0.43, 0.932, -0.215], ax: V3 = [0, 0.53, 0.848], e1: V3 = [1, 0, 0], e2: V3 = [0, 0.848, -0.53], at = (r: number, a: number, h = 0): V3 => add(add(add(c, e1, Math.cos(a) * r), e2, Math.sin(a) * r), ax, h);
+  hides.tube(range(0, Math.PI * 2, 84).map((a) => at(0.215, a)), 0.0112, 10, { closed: true, caps: false, tag: (i) => hide(Math.sin((i / 84) * Math.PI * 2) > -0.25 ? 1.7 : 0.12, 0, 1) });
+  s.tube(range(0, Math.PI * 2, 60).map((a) => at(0.148, a, -0.03)), 0.0036, 8, { closed: true, caps: false });
+  for (const a of [0.12, Math.PI - 0.12]) { s.tube([at(0.02, a, -0.075), at(0.08, a, -0.062), at(0.148, a, -0.03), at(0.208, a, -0.004)], (t) => 0.0088 - 0.003 * t, 8); for (const k of [-1, 1]) s.tube([at(0.213, a + k * 0.06), at(0.213, a + k * 0.075)], 0.0125, 10); }
+  s.lathe([[0.036, -0.1], [0.041, -0.082], [0.04, -0.066], [0.031, -0.052], [0.016, -0.045], [0, -0.043]], 28, aim(c, ax)); hides.tube([at(0, 0, -0.09), at(0, 0, -0.42)], 0.03, 14, { tag: hide(0.8) });
+  s.tube([at(0.03, Math.PI, -0.13), at(0.17, Math.PI * 0.97, -0.1)], 0.004, 8);
 
   dark.both(() => {
     dark.skin(range(-0.75, 1.3, 6).map((z) => [0, 0.4, 0.86].map((x): V3 => [x, 0.31, z])), { tag: CARPET }); dark.skin([[0.31, -0.74], [0.5, -0.82], [0.72, -0.86], [0.9, -0.88]].map(([y, z]) => [0, 0.4, 0.88].map((x): V3 => [x, y, z])), { tag: CARPET });
@@ -57,5 +60,4 @@ export function interior(hides: Shape, dark: Shape, s: Shape, decal: Shape) {
   });
   // Mirror under the header.
   s.box(0.24, 0.058, 0.02, 0.008, place(0, 1.222, -0.4, 0.15)); s.tube([[0, 1.235, -0.42], [0, 1.29, -0.46]], 0.006, 8); dark.box(0.225, 0.045, 0.004, 0.001, place(0, 1.222, -0.3885, 0.15), { tag: [0.03, 0.035, 0.04, 0.08] });
-  void mix3;
 }

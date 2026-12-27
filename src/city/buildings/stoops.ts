@@ -1,9 +1,10 @@
 import { rng, type Rng } from '../../core/math';
-import { KERB, type Side } from '../plan';
+import { KERB } from '../plan';
+import { covered } from '../signs/plan';
 import { CORNICE, gridWall, modillions, SMALL, surround, IRON, type Build } from './facade';
 import { plinth, type Shine } from './ground';
 import { WINDOW } from './material';
-import { at, faceOf, part, snap, turned, type Brush, type Face, type RGB, type Shape } from './shape';
+import { at, faceOf, part, turned, type Brush, type Face, type RGB, type Shape } from './shape';
 import { LAYER_OF as L } from './textures';
 
 const DOORS: RGB[] = [[0.10, 0.045, 0.02], [0.02, 0.03, 0.026], [0.085, 0.012, 0.012], [0.018, 0.026, 0.05], [0.055, 0.025, 0.013], [0.02, 0.05, 0.035]];
@@ -28,8 +29,8 @@ function railing(s: Shape, a: number[], b: number[], h: number, ends = true) {
 /** Panelled double door, set back into the wall, with light over it. */
 function frontDoor(s: Shape, f: Face, u: number, y: number, back: number, tint: RGB, r: Rng) {
   const w = 0.72, h = 2.35, z = -back; s.brush = { tint, layer: L.metal, rough: 0.55 };
-  for (const q of [-1, 1]) { const a = q < 0 ? u - w : u, c = a + w; s.block(f, a + 0.01, c - 0.01, y, y + h, z - 0.05, z, 0.01); s.block(f, a + 0.1, c - 0.1, y + 0.18, y + 0.82, z, z + 0.025, 0.02); s.glowing([1, 0.56, 0.24], r.range(0.12, 0.4), () => s.flat(f, a + 0.13, c - 0.13, y + 1.02, y + 2.1, z + 0.004)); for (const [p, e, v0, v1] of [[a + 0.09, a + 0.13, 0.98, 2.14], [c - 0.13, c - 0.09, 0.98, 2.14]] as const) s.bar(f, p, e, y + v0, y + v1, z, z + 0.022, 'lr'); s.bar(f, a + 0.09, c - 0.09, y + 0.98, y + 1.02, z, z + 0.022, 'tb'); s.bar(f, a + 0.09, c - 0.09, y + 2.1, y + 2.14, z, z + 0.022, 'tb'); }
-  s.block(f, u - w, u + w, y + h, y + h + 0.09, z - 0.05, z + 0.04, 0.012); s.glowing([1, 0.60, 0.28], r.range(0.35, 0.9), () => s.flat(f, u - w, u + w, y + h + 0.09, y + h + 0.62, z)); s.bar(f, u - 0.02, u + 0.02, y + h + 0.09, y + h + 0.62, z, z + 0.03, 'lr');
+  for (const q of [-1, 1]) { const a = q < 0 ? u - w : u, c = a + w; s.block(f, a + 0.01, c - 0.01, y, y + h, z - 0.05, z, 0.01); s.block(f, a + 0.1, c - 0.1, y + 0.18, y + 0.82, z, z + 0.025, 0.02); s.glowing([1, 0.56, 0.24], r.range(0.05, 0.16), () => s.flat(f, a + 0.13, c - 0.13, y + 1.02, y + 2.1, z + 0.004)); for (const [p, e, v0, v1] of [[a + 0.09, a + 0.13, 0.98, 2.14], [c - 0.13, c - 0.09, 0.98, 2.14]] as const) s.bar(f, p, e, y + v0, y + v1, z, z + 0.022, 'lr'); s.bar(f, a + 0.09, c - 0.09, y + 0.98, y + 1.02, z, z + 0.022, 'tb'); s.bar(f, a + 0.09, c - 0.09, y + 2.1, y + 2.14, z, z + 0.022, 'tb'); }
+  s.block(f, u - w, u + w, y + h, y + h + 0.09, z - 0.05, z + 0.04, 0.012); s.glowing([1, 0.60, 0.28], r.range(0.16, 0.4), () => s.flat(f, u - w, u + w, y + h + 0.09, y + h + 0.62, z)); s.bar(f, u - 0.02, u + 0.02, y + h + 0.09, y + h + 0.62, z, z + 0.03, 'lr');
   s.brush = { tint: [0.5, 0.33, 0.12], layer: L.granite, rough: 0.8, metal: 1 }; for (const q of [-0.08, 0.08]) { const [x, yy, zz] = at(f, u + q, y + 1.02, z + 0.05); s.lathe(x, zz, [[0.001, yy - 0.03], [0.028, yy], [0.001, yy + 0.03]], 6); }
 }
 
@@ -55,7 +56,7 @@ export function rowhouse(b: Build, shine: Shine) {
   // Windows: hooded on the parlour floor, plain sills above, bars below, now and then a box of flowers.
   for (let i = 0; i < par.n; i++) { const u = par.u0 + (i + 0.5) * par.bay, v = par.v0 + par.sill; surround(s, f, u, v, par.ow, par.oh, stone, brick ? 'flat' : l.seed % 3 ? 'gable' : 'arch'); const y = low.sill; for (let q = 0; q < 6; q++) { s.brush = IRON; s.rod(at(f, u - 0.42 + q * 0.168, y, 0.02), at(f, u - 0.42 + q * 0.168, y + low.oh, 0.02), 0.011, 4); } }
   for (let j = 0; j < ups.m; j++) for (let i = 0; i < ups.n; i++) { const u = ups.u0 + (i + 0.5) * ups.bay, v = ups.v0 + j * ups.floor + ups.sill; s.brush = stone; s.block(f, u - 0.68, u + 0.68, v - 0.14, v, 0, 0.15, 0.02); s.bar(f, u - 0.66, u + 0.66, v + ups.oh, v + ups.oh + 0.24, 0, 0.07, 'lrt'); s.mould(f, u - 0.7, u + 0.7, SMALL, v + ups.oh + 0.24); if (r.chance(0.13)) { s.brush = { tint: [0.05, 0.035, 0.025], layer: L.planks, rough: 1 }; s.block(f, u - 0.5, u + 0.5, v, v + 0.17, 0.03, 0.3, 0.015); const c = at(f, u, v + 0.24, 0.17); const across = Math.abs(f.tx) > 0.5; leaves(s, c[0], c[1], c[2], across ? 0.5 : 0.15, 0.14, across ? 0.15 : 0.5, 34, r, r.pick<RGB>([[0.4, 0.05, 0.07], [0.42, 0.36, 0.3], [0.38, 0.16, 0.04]])); } }
-  if (r.chance(0.3) && ups.m > 1) oriel(b, f, left ? wa + 0.35 : 0.35, left ? W - 0.35 : wc - 0.35, second + 0.12, second + ups.floor * (ups.m > 2 ? 2 : 1) - 0.1, stone);
+  if (r.chance(0.3) && ups.m > 1 && !covered(l.id, side, 0, second + ups.floor, W, ups.floor * 2)) oriel(b, f, left ? wa + 0.35 : 0.35, left ? W - 0.35 : wc - 0.35, second + 0.12, second + ups.floor * (ups.m > 2 ? 2 : 1) - 0.1, stone);
   // Cornice on brackets, painted dark or pale.
   const iron: Brush = { tint: r.pick<RGB>([[0.045, 0.05, 0.045], [0.10, 0.05, 0.035], [0.27, 0.245, 0.20], [0.055, 0.03, 0.022]]), layer: L.metal, rough: 0.95 }; main.brush = iron; main.ring(t, l.faces.join(''), CORNICE(1.05, 0.62), top - 0.75); for (const q of l.faces) modillions(b.fine(q), faceOf(t, q), top - 0.68, 0.52, 0.42, 0.82, iron);
   // The other street side of a corner house.
@@ -63,7 +64,6 @@ export function rowhouse(b: Build, shine: Shine) {
   // Two lamps at the door, on every other house a real one.
   for (const u of [da - 0.42, dc + 0.42]) { const [x, , z] = at(f, u, 0, 0.17), y = P + 1.9; s.brush = IRON; s.rod(at(f, u, y + 0.02, 0), at(f, u, y + 0.02, 0.17), 0.014, 4); s.lathe(x, z, [[0.05, y - 0.02], [0.075, y + 0.24], [0.09, y + 0.26], [0.02, y + 0.36]], 6, false); s.glowing([1, 0.68, 0.34], 7, () => s.lathe(x, z, [[0.043, y + 0.0], [0.062, y + 0.22]], 6)); }
   shine.lamps.push({ at: at(f, du, P + 2.0, 0.62), color: '#ffc48c', power: 26, reach: 7.5, cone: { to: at(f, du + (left ? 0.9 : -0.9), 0, 1.6), angle: 1.25, soft: 0.9 } });
-  void snap; void part;
 }
 
 /** A bay that stands out over the street on the first floor or two. */
@@ -73,4 +73,3 @@ function oriel(b: Build, f: Face, u0: number, u1: number, v0: number, v1: number
   const cap = (y: number, up: boolean) => { const A = at(f, u0, y, 0), B = at(f, u0 + slant, y, out), C = at(f, u1 - slant, y, out), D = at(f, u1, y, 0); s.brush = stone; if (up) s.quad(A, B, C, D); else s.quad(D, C, B, A, 0.55); }; cap(v1, true); cap(v0, false);
   for (const g of faces) { s.brush = stone; s.mould(g, -0.03, g.len + 0.03, [[0, 0], [0.1, 0.05], [0.12, 0.16], [0, 0.22]], v1 - 0.14); s.quad(at(g, 0, v0 - 0.02, 0), at(g, g.len, v0 - 0.02, 0), at(g, g.len, v0, 0.02), at(g, 0, v0, 0.02)); }
 }
-export const frontSide = (faces: Side[]) => faces.find((s) => s === 'n' || s === 's') ?? faces[0];

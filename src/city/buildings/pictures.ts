@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { rng, type Rng } from '../../core/math';
-import { NAMES, SHOPS } from './massing';
+import { SHOPS } from './massing';
+import { NAMES } from './names';
 
 /**
  * Pictures of what stands behind the glass, drawn once while loading. A shop has three: the back wall, something in the middle
@@ -13,7 +14,7 @@ const yieldNow = () => new Promise((r) => setTimeout(r));
 /** Size of one shop picture in metres, and how they lie in the sheet. */
 export const CARD = { w: 7.2, h: 3.53, cols: 5, rows: 10, px: 816, py: 400, sheet: 4096 };
 export const ROOM = { sheet: 2048, back: { w: 4.6, h: 2.3, cols: 4 }, card: { s: 2.3, cols: 8 } };
-export const NAME = { sheet: 2048, cols: 2, rows: 16 };
+export const NAME = { cols: 4, rows: Math.ceil(NAMES.length / 4), w: 1024, h: 128 };
 /** Shop pictures 0..13 follow SHOPS, 14 and 15 are lobbies. Each has back, middle, front. */
 export const INTERIORS = 16;
 const F = CARD.h;
@@ -208,19 +209,24 @@ export async function drawRooms(): Promise<THREE.CanvasTexture> {
 }
 
 /** Boards over the shops: colour, and in the alpha how much of it shines by itself. */
-export async function drawNames(): Promise<THREE.CanvasTexture> {
-  const S = NAME.sheet, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!, w = S / NAME.cols, h = S / NAME.rows;
+export async function drawNames(scale: number): Promise<THREE.CanvasTexture> {
+  const { w, h } = NAME, c = document.createElement('canvas'); c.width = w * NAME.cols * scale; c.height = h * NAME.rows * scale; const g = c.getContext('2d')!; g.scale(scale, scale);
   const looks: { bg: string; ink: string; font: string; caps?: boolean; space?: string }[] = [
     { bg: '#16211c', ink: '#f2d79a', font: '600 $ "Bodoni 72", Didot, Georgia, serif' }, { bg: '#7a1a16', ink: '#fff0d2', font: '700 $ Futura, "Avenir Next", sans-serif', caps: true, space: '8px' }, { bg: '#101216', ink: '#ffffff', font: '500 $ "Avenir Next", "Helvetica Neue", sans-serif', space: '4px' },
     { bg: '#e9e2d0', ink: '#1d2a22', font: '700 $ Georgia, serif' }, { bg: '#14283c', ink: '#ffe6b0', font: '700 $ "Avenir Next Condensed", "Arial Narrow", sans-serif', caps: true, space: '10px' }, { bg: '#2a1a12', ink: '#ffc46a', font: 'italic 600 $ Baskerville, Georgia, serif' }, { bg: '#1c1c1e', ink: '#ff9a5a', font: '700 $ Rockwell, "American Typewriter", Georgia, serif' }, { bg: '#0f3a30', ink: '#f6f0dc', font: '600 $ Optima, Candara, sans-serif', caps: true, space: '14px' },
+    { bg: '#efe9dc', ink: '#a8231b', font: '800 $ Futura, "Avenir Next", sans-serif', caps: true, space: '6px' }, { bg: '#33101f', ink: '#ffd6c8', font: 'italic 500 $ Didot, "Bodoni 72", Georgia, serif', space: '2px' }, { bg: '#c98f1f', ink: '#1a1206', font: '800 $ "Avenir Next Condensed", "Arial Narrow", sans-serif', caps: true, space: '8px' }, { bg: '#18284a', ink: '#f2efe4', font: '700 $ Copperplate, Georgia, serif', space: '5px' }, { bg: '#0d0f10', ink: '#8fdcc8', font: '400 $ "Gill Sans", Optima, sans-serif', caps: true, space: '16px' },
   ];
   NAMES.forEach((n, i) => {
     const x = (i % NAME.cols) * w, y = Math.floor(i / NAME.cols) * h, l = looks[(i * 5 + 1) % looks.length]; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
     // The letters are kept apart from the board through the alpha: 1 is board, 0.5 shines.
     g.fillStyle = l.bg; g.fillRect(x, y, w, h); g.globalAlpha = 0.5; g.strokeStyle = l.ink; g.lineWidth = 2; g.globalAlpha = 0.25; g.strokeRect(x - 20, y + 9, w + 40, h - 18); g.globalAlpha = 1;
     g.fillStyle = l.ink; g.textBaseline = 'middle'; g.textAlign = 'center'; const text = l.caps ? n.text.toUpperCase() : n.text; (g as unknown as { letterSpacing: string }).letterSpacing = l.space ?? '1px';
-    g.font = l.font.replace('$', '84px'); const tw = g.measureText(text).width, sub = n.sub ? 1 : 0; g.font = l.font.replace('$', Math.min(84, (84 * (w * (sub ? 0.62 : 0.82))) / tw) + 'px'); const real = g.measureText(text).width;
-    if (sub) { g.textAlign = 'left'; g.font = l.font.replace('$', '34px'); (g as unknown as { letterSpacing: string }).letterSpacing = '2px'; const sw = g.measureText(n.sub!).width, gap = 34, x0 = x + (w - real - gap - sw) / 2; g.globalAlpha = 0.85; g.fillText(n.sub!, x0 + real + gap, y + h * 0.6); g.globalAlpha = 1; (g as unknown as { letterSpacing: string }).letterSpacing = l.space ?? '1px'; g.font = l.font.replace('$', Math.min(84, (84 * (w * 0.62)) / tw) + 'px'); g.fillText(text, x0, y + h * 0.54); } else g.fillText(text, x + w / 2, y + h * 0.54);
+    // Name and what it sells share the board: the name gives way until both fit.
+    const px = (n: number) => { g.font = l.font.replace('$', n + 'px'); }, spaced = (v: string) => { (g as unknown as { letterSpacing: string }).letterSpacing = v; };
+    px(84); const tw = g.measureText(text).width, gap = 34; let sw = 0; if (n.sub) { px(34); spaced('2px'); sw = g.measureText(n.sub).width; spaced(l.space ?? '1px'); }
+    // The space between letters does not shrink with them, so the size is found in a few steps.
+    const room = w * 0.88 - (n.sub ? sw + gap : 0); let size = Math.min(84, (84 * room) / tw), real = 0; for (let i = 0; i < 8; i++) { px(size); real = g.measureText(text).width; if (real <= room) break; size *= (room / real) * 0.985; }
+    if (n.sub) { const x0 = x + (w - real - gap - sw) / 2; g.textAlign = 'left'; g.fillText(text, x0, y + h * 0.54); px(34); spaced('2px'); g.globalAlpha = 0.85; g.fillText(n.sub, x0 + real + gap, y + h * 0.6); g.globalAlpha = 1; } else g.fillText(text, x + w / 2, y + h * 0.54);
     g.restore();
   });
   return finish(c, true);

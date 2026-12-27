@@ -11,15 +11,17 @@ const END = upper.nu - 1;
 const rim = (row: number): V3 => upper(END, row);
 
 export function rearEnd(s: Shape, dark: Shape, lamps: Shape, paint: Shape) {
+  /** Profiles here are written with y upwards; along these paths the sweep's own up points down. */
+  const down = (p: V2[]) => p.map(([a, b]): V2 => [a, -b]);
   s.both(() => {
     // Upper bar of the grille, with a faint peak in the middle; it runs on past the boot lid to the foot of the lamp stalk.
-    const bar = even(through<V3>([[0, 0.666, 3.108], [0.35, 0.665, 3.1], [0.58, 0.664, 3.086], [0.7, 0.664, 3.068], [0.765, 0.666, 3.04], [0.805, 0.67, 3.0]]), 60), out = (p: V3[]) => (i: number): V3 => { const d = unit(sub(p[Math.min(p.length - 1, i + 1)], p[Math.max(0, i - 1)])); return i < 1 ? [0, 0, 1] : unit([-d[2] * -1 * -1, 0, d[0]]); };
-    const lid = even(through<V2>([[-0.06, 0.053], [-0.03, 0.05], [-0.008, 0.04], [0.004, 0.018], [0.004, -0.012], [-0.001, -0.034], [-0.012, -0.043], [-0.05, -0.043]]), 26) as V2[];
-    s.sweep(bar, lid, out(bar), { caps: true, flip: true });
+    const bar = even(through<V3>([[0, 0.664, 3.119], [0.12, 0.6645, 3.113], [0.35, 0.665, 3.102], [0.58, 0.664, 3.086], [0.7, 0.664, 3.068], [0.765, 0.666, 3.04], [0.805, 0.67, 3.0]]), 60), out = (p: V3[]) => (i: number): V3 => { const d = unit(sub(p[Math.min(p.length - 1, i + 1)], p[Math.max(0, i - 1)])); return i < 1 ? [0, 0, 1] : unit([-d[2], 0, d[0]]); };
+    const lid = even(through<V2>([[-0.06, 0.053], [-0.03, 0.051], [-0.007, 0.043], [0.0055, 0.027], [0.0045, 0.0125], [-0.002, 0.008], [0.004, 0.003], [0.0035, -0.016], [-0.002, -0.034], [-0.013, -0.043], [-0.05, -0.043]]), 44) as V2[];
+    s.sweep(bar, down(lid), out(bar), { caps: true });
     // Lower bumper: a rounded lip on top, a tall hollow face, rolled under.
     const blade = even(through<V3>([[0, 0.39, 3.118], [0.3, 0.39, 3.113], [0.55, 0.392, 3.098], [0.72, 0.396, 3.07], [0.8, 0.4, 3.04]]), 60);
     const face = even(through<V2>([[-0.09, 0.09], [-0.045, 0.101], [-0.012, 0.1], [0.012, 0.089], [0.014, 0.076], [0.004, 0.064], [-0.003, 0.03], [-0.004, -0.02], [0.001, -0.066], [-0.004, -0.085], [-0.022, -0.1], [-0.07, -0.103], [-0.12, -0.1]]), 48) as V2[];
-    s.sweep(blade, face, out(blade), { caps: true, flip: true });
+    s.sweep(blade, down(face), out(blade), { caps: true });
 
     // Jewelled grille: bent ribs, a wire through their knees and a bead on each.
     const plan = (x: number) => 3.078 - 0.03 * (x / 0.7) ** 2.4, y0 = 0.492, y1 = 0.622, mid = 0.555;
@@ -74,7 +76,7 @@ export function rearEnd(s: Shape, dark: Shape, lamps: Shape, paint: Shape) {
   paint.both(() => { nacelle([0.85, 0.915, 2.2], BULLETS[1], 0.0395, 1); nacelle([0.8, 0.92, 2.5], BULLETS[0], 0.0385, 1); });
 
   // Plate, let into the bumper.
-  const w = 0.166, h = 0.09, c = 0.383, ring: V3[] = []; for (const [cx, cy, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 5; i++) { const a = ((a0 + i / 5) * Math.PI) / 2; ring.push([cx * (w - 0.014) + Math.cos(a) * 0.014, c + cy * (h - 0.014) + Math.sin(a) * 0.014, 3.123]); }
+  const w = 0.149, h = 0.082, c = 0.383, ring: V3[] = []; for (const [cx, cy, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 5; i++) { const a = ((a0 + i / 5) * Math.PI) / 2; ring.push([cx * (w - 0.014) + Math.cos(a) * 0.014, c + cy * (h - 0.014) + Math.sin(a) * 0.014, 3.123]); }
   ring.push(ring[0]); s.sweep(ring, [[-0.02, -0.007], [0.003, -0.007], [0.0065, 0], [0.003, 0.007], [-0.02, 0.007]], [0, 0, 1], { closed: true });
   dark.box(2 * w - 0.01, 2 * h - 0.01, 0.02, 0.003, place(0, c, 3.111), { tag: [0.01, 0.01, 0.01, 0.6] });
 }

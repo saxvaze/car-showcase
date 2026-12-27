@@ -1,5 +1,6 @@
 import { rng } from '../../core/math';
-import { LOTS, type Lot, type Side } from '../plan';
+import { AVENUES, LOTS, STREETS, type Lot, type Side } from '../plan';
+import { NAMES } from './names';
 import type { Box } from './shape';
 
 /** The rules of the city's shape, without graphics: how plots become stepped volumes, what hides what, which shop is where. */
@@ -49,23 +50,6 @@ export const MASSES: Mass[] = (() => {
 export const SHOPS = ['diner', 'bodega', 'bar', 'barber', 'records', 'florist', 'books', 'jeweler', 'pharmacy', 'pizza', 'cleaner', 'hotel', 'bank', 'gallery'] as const;
 export type ShopKind = (typeof SHOPS)[number];
 /** What is written over the doors. One kind has several names, so a street never says the same thing twice in a row. */
-export const NAMES: readonly { text: string; sub?: string; shop: ShopKind }[] = [
-  { text: 'Half Past Diner', sub: 'open all night', shop: 'diner' }, { text: 'The Second Cup', sub: 'coffee & eggs', shop: 'diner' }, { text: 'Counter Culture', sub: 'luncheonette', shop: 'diner' },
-  { text: 'Lucky Corner Deli', sub: 'cold beer  flowers  coffee', shop: 'bodega' }, { text: 'Night Owl Grocery', sub: 'since 1961', shop: 'bodega' }, { text: 'Avenue Gourmet', sub: 'deli & produce', shop: 'bodega' },
-  { text: 'The Slow Pour', sub: 'bar', shop: 'bar' }, { text: 'Last Call', sub: 'whiskey & rye', shop: 'bar' }, { text: 'Murmur', sub: 'cocktails', shop: 'bar' },
-  { text: 'Fade & Sons', sub: 'barbers', shop: 'barber' }, { text: 'Close Shave', sub: 'barber shop', shop: 'barber' },
-  { text: 'Long Player', sub: 'records', shop: 'records' }, { text: 'Side Two', sub: 'new & used vinyl', shop: 'records' },
-  { text: 'Stem & Thistle', sub: 'florist', shop: 'florist' }, { text: 'Late Bloomers', sub: 'flowers', shop: 'florist' },
-  { text: 'Dust Jacket', sub: 'books', shop: 'books' }, { text: 'Foxed Pages', sub: 'rare & secondhand books', shop: 'books' },
-  { text: 'Aurelio & Daughter', sub: 'jewelers', shop: 'jeweler' }, { text: 'Vesper', sub: 'fine watches', shop: 'jeweler' },
-  { text: 'Halloran Pharmacy', sub: 'prescriptions', shop: 'pharmacy' }, { text: 'Remedy', sub: 'drugstore', shop: 'pharmacy' },
-  { text: 'Tre Cugini', sub: 'pizza by the slice', shop: 'pizza' }, { text: 'Hot Corner Pizza', sub: 'brick oven', shop: 'pizza' },
-  { text: 'Press Club', sub: 'dry cleaning', shop: 'cleaner' }, { text: 'Spotless', sub: 'cleaners & tailor', shop: 'cleaner' },
-  { text: 'The Ardmore', sub: 'hotel', shop: 'hotel' }, { text: 'Hotel Lucerne', shop: 'hotel' },
-  { text: 'Harbor Savings Bank', shop: 'bank' }, { text: 'Merchants & Tidewater', sub: 'bank', shop: 'bank' },
-  { text: 'Plain Room', sub: 'gallery', shop: 'gallery' }, { text: 'North Light', sub: 'contemporary art', shop: 'gallery' },
-];
-
 /** One unit of a ground floor. `u0`..`u1` are metres from the left end of that side of the plot, seen from the street. */
 export interface Front { lot: number; side: Side; u0: number; u1: number; kind: ShopKind | 'lobby' | 'closed' | 'service'; name: number; seed: number; lit: boolean }
 
@@ -75,8 +59,24 @@ const TRADES: Record<string, ShopKind[]> = {
   midtown: ['bodega', 'florist', 'books', 'barber', 'pharmacy', 'cleaner', 'diner', 'bar', 'jeweler', 'gallery'], underline: ['bodega', 'bar', 'pizza', 'cleaner', 'barber', 'records', 'diner'], edge: ['bodega', 'cleaner', 'pharmacy', 'bar'], stoops: ['bodega'],
 };
 
+/** The road a side of a plot looks at. */
+export const roadOf = (l: Lot, side: Side): string => { const av = side === 'e' || side === 'w', at = av ? l.x + (side === 'e' ? 1 : -1) * (l.w / 2 + 15) : l.z + (side === 's' ? 1 : -1) * (l.d / 2 + 10); return (av ? AVENUES : STREETS).reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a)).id; };
+
+/** Hands out names: none twice on a road, no trade twice in a row, and only a few hotels and banks on each. */
+class Register {
+  private used = new Map<string, Set<number>>(); private recent = new Map<string, ShopKind[]>();
+  pick(road: string, trades: ShopKind[], r: () => number, corner: number[]): number {
+    const used = this.used.get(road) ?? new Set<number>(), recent = this.recent.get(road) ?? []; this.used.set(road, used); this.recent.set(road, recent);
+    const left = new Map<ShopKind, number[]>(); NAMES.forEach((n, i) => { if (!used.has(i) && !corner.includes(i)) left.set(n.shop, [...(left.get(n.shop) ?? []), i]); });
+    const count = (k: ShopKind) => [...used].filter((i) => NAMES[i].shop === k).length, weight = (k: ShopKind) => ((k === 'hotel' || k === 'bank') && count(k) > 2 ? 0 : (left.get(k)?.length ?? 0) * (trades.includes(k) ? 3 : k === 'hotel' || k === 'bank' ? 0 : 0.35));
+    let kinds = SHOPS.filter((k) => weight(k) > 0 && !recent.slice(-2).includes(k)); if (!kinds.length) kinds = SHOPS.filter((k) => weight(k) > 0); if (!kinds.length) return -1;
+    let q = r() * kinds.reduce((a, k) => a + weight(k), 0), kind = kinds[0]; for (const k of kinds) { kind = k; q -= weight(k); if (q <= 0) break; }
+    const all = left.get(kind)!, name = all[Math.min(all.length - 1, Math.floor(r() * all.length))]; used.add(name); recent.push(kind); return name;
+  }
+}
+
 export const FRONTS: Front[] = (() => {
-  const out: Front[] = [], last: number[] = [];
+  const out: Front[] = [], register = new Register(), gone: { front: Front; road: string; trades: ShopKind[]; r: () => number }[] = [];
   for (const m of MASSES) {
     const l = m.lot; if (l.district === 'stoops') continue;
     const main = [...l.faces].sort((a, b) => (a === 'n' || a === 's' ? l.w : l.d) - (b === 'n' || b === 's' ? l.w : l.d)).pop();
@@ -88,13 +88,13 @@ export const FRONTS: Front[] = (() => {
       for (const s of spans) {
         const seed = r.int(1, 1e9); if (s.lobby) { out.push({ lot: l.id, side, u0: s.u0, u1: s.u1, kind: 'lobby', name: -1, seed, lit: true }); continue; }
         const x = r(), quiet = l.district === 'underline' || l.district === 'edge' ? 0.3 : l.district === 'midtown' ? 0.2 : 0.09;
-        if (x < quiet) { out.push({ lot: l.id, side, u0: s.u0, u1: s.u1, kind: r.chance(0.72) ? 'closed' : 'service', name: r.int(0, NAMES.length - 1), seed, lit: false }); continue; }
-        const trades = TRADES[l.district]; let name = 0;
-        for (let i = 0; i < 12; i++) { const k = r.pick(trades), all = NAMES.map((n, j) => (n.shop === k ? j : -1)).filter((j) => j >= 0); name = r.pick(all); if (!last.includes(name) && !last.some((j) => NAMES[j].shop === k && i < 6)) break; }
-        last.push(name); if (last.length > 5) last.shift();
-        out.push({ lot: l.id, side, u0: s.u0, u1: s.u1, kind: NAMES[name].shop, name, seed, lit: true });
+        const trades = TRADES[l.district], road = roadOf(l, side);
+        if (x < quiet) { const front: Front = { lot: l.id, side, u0: s.u0, u1: s.u1, kind: r.chance(0.72) ? 'closed' : 'service', name: -1, seed, lit: false }; out.push(front); if (front.kind === 'closed') gone.push({ front, road, trades, r }); continue; }
+        const name = register.pick(road, trades, r, out.filter((o) => o.lot === l.id).map((o) => o.name)); out.push({ lot: l.id, side, u0: s.u0, u1: s.u1, kind: name < 0 ? 'closed' : NAMES[name].shop, name, seed, lit: name >= 0 });
       }
     }
   }
+  // Shops that have closed take what is left; some boards are simply blank.
+  for (const g of gone) if (g.r() < 0.8) g.front.name = register.pick(g.road, g.trades, g.r, out.filter((o) => o.lot === g.front.lot).map((o) => o.name));
   return out;
 })();
