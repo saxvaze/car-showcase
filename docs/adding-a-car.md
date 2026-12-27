@@ -2,12 +2,12 @@
 
 A car is one folder in `src/car/` that exports one `Design`, and one line in `src/car/index.ts`. Garage, menus, driving, traffic, people, film cameras, headlamps and sound follow by themselves.
 
-Two examples: `starter/` is the plainest complete car, one file of 85 lines. `cadillac-59/` is what a finished one looks like: a file for each area (front, rear, trim, cabin ...).
+Two examples, both with a file for each area. `cobra-427/` is the shorter one: a small open car, its whole skin one surface (`shape.ts`), stripes, no roof. `cadillac-59/` is the big one, with a roof, window frames and much trim. Only real cars go into the garage.
 
 ## Steps
 
 1. **Collect the real figures**: length, width, height, wheelbase, track, wheel radius, front overhang, and photographs from the front, side, rear and three quarters. If the user gave pictures, those decide.
-2. **Copy** `src/car/starter/` to `src/car/<id>/`, rename the export, change `id`, `name`, `year`, `line` (two short lines), `facts` (four) and `SIZE`.
+2. **Copy** the example closer to your car to `src/car/<id>/`, rename the export, change `id`, `name`, `year`, `line` (two short lines), `facts` (four) and `SIZE`.
 3. **Add it** to `DESIGNS` in `src/car/index.ts`. For a new tab add a line to `CATEGORIES` as well.
 4. **Shape it**, in this order: outline from the side, sections, glass house, openings and gaps, front, rear, wheels, trim, cabin. Look after every step:
    `node tools/shot.mjs '/?lab=car&car=<id>' shots/car steps.mjs`, with steps like `['three', "look([-3.4,1.25,-4.6],[0,0.55,0],34)", { wait: 900 }]`. Take the same pictures with `&back=1`: nothing on the outside may be pink.
@@ -25,6 +25,7 @@ Two examples: `starter/` is the plainest complete car, one file of 85 lines. `ca
 | `paints` | `RECIPES` from `materials.ts`, or a list of your own. The first is shown first. For two-tone paint give the recipe a `second` colour, a plain enamel. |
 | `hide` | Colour of the seats, linear. |
 | `art()` | A square canvas for plates, dials and crest. Unused areas stay black. |
+| `rear` | Optional: how much wider the back wheels are than the front ones, as a factor. |
 | `nature` | Optional, only what differs from the Cadillac: `pull`, `brake`, `loud` as factors, `soft` (1 a sofa, 0.3 a sports car), `idle` and `full` in turns a minute. |
 | `views` | Optional: another name for the garage view "Fins" (`labels.fins`), and other camera figures for single views (`shots`, see `motion/garage.ts`). The usual ones are aimed at a low car: for anything over about 1.5 m set `shots.cabin` and `shots.fins`. |
 
@@ -58,6 +59,7 @@ All nine must hold something. `assemble` places the wheels, steers and turns the
 - `outline(points)`: distance to a closed line. Feed it to `keep` for openings and to `tag` for panel gaps. Gaps are drawn, not modelled: no geometry is needed for doors. Keep the sign: the line is drawn where it changes, and with `Math.abs` it disappears. With several outlines take the smallest.
 - `coons` fills a frame of four curves: right for a flat front with an opening for the grille.
 - `shape.tube`, `sweep`, `lathe`, `box`, `fan`, `skin` for the rest; `aim(at, dir)` and `place(x, y, z, ...)` say where. A `tube` with `closed: true` wants its first point again at the end. With `aim(at, [1, 0, 0])` the `arc` of a lathe begins at the bottom, a quarter turn points back and a half turn up: wells are `[π/2, 3π/2]`. `fan` shows the side from which its ring runs counter-clockwise; otherwise set `flip`.
+- `cushion(shape, outline, x0, x1, r, tag)`: a seat cushion or bolster from its outline seen from the side.
 - `shape.both(() => ...)` builds one side and mirrors it. `twice([a, b], ...)` does so for several shapes at once.
 
 ## What makes it look real
@@ -75,4 +77,5 @@ All nine must hold something. `assemble` places the wheels, steers and turns the
 - **Black patches or sparks on paint**: broken normals where points coincide; keep neighbouring rows apart.
 - **Dark lines all over the paint**: `tag.x` is 0; use 1 where there is no gap.
 - **The beam starts inside the body or the lens is burnt out**: move `anchors.headlamps`.
+- **Red light floods a pale tail**: the city hangs the red lamps 0.35 m behind `anchors.taillamps`; move those points forward, as the Cobra does.
 - **Paint colour looks like plastic**: raise `metal` in its recipe and darken `edge`.

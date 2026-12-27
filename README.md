@@ -24,7 +24,7 @@ A gamepad works too.
 
 ## Adding a car or a city
 
-A car is one folder in `src/car/` and one line in `src/car/index.ts`. Start from a copy of `src/car/starter/`; [docs/adding-a-car.md](docs/adding-a-car.md) goes through it step by step. How the graphics, the driving and the sound are made is in [CLAUDE.md](CLAUDE.md).
+A car is one folder in `src/car/` and one line in `src/car/index.ts`. Start from a copy of `src/car/cobra-427/`; [docs/adding-a-car.md](docs/adding-a-car.md) goes through it step by step. How the graphics, the driving and the sound are made is in [CLAUDE.md](CLAUDE.md).
 
 A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a plan like `src/city/plan.ts`. `createCity` still builds the one city there is, so a second one needs a choice there.
 
@@ -36,7 +36,7 @@ A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a
 | `npm run typecheck`, `npm run build` | |
 | `/?lab=city`, `car`, `people`, `street`, `fleet` ... | one part on its own (development only), see `src/lab/` |
 | `node tools/shot.mjs '/?lab=city' shots/x steps.mjs` | real Chrome, real key presses, pictures |
-| `CAR=starter node tools/shot.mjs '/' shots/x tools/car.mjs` | every picture a car has to be good in: garage, street, film, photo |
+| `CAR=cobra-427 node tools/shot.mjs '/' shots/x tools/car.mjs` | every picture a car has to be good in: garage, street, film, photo |
 | `npm run e2e` or `node tools/e2e.mjs start drive` | plays the whole game in real Chrome and says what is broken; one journey is about a minute |
 | `node tools/shot.mjs '/?lab=city' shots/x tools/passes.mjs` | what each drawing pass costs on the GPU |
 

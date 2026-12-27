@@ -8,7 +8,7 @@ import type { CarState } from '../core/types';
 const { abs, faceDirection, fract, mix, reflectVector, select, smoothstep, vec3 } = TSL as any;
 
 /**
- * A car on its own: `&car=starter`, the first one if left out. `&paint=black`, `&studio=1` strip lights over a dark floor, `&zebra=1` stripes that show every ripple,
+ * A car on its own: `&car=cobra-427`, the first one if left out. `&paint=black`, `&studio=1` strip lights over a dark floor, `&zebra=1` stripes that show every ripple,
  * `&back=1` surfaces that face the wrong way in pink, `&drive=1` rolls slowly past the lamps, `&lights=head,brake,left,reverse`.
  */
 const page: LabPage = async (engine) => {

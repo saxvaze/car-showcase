@@ -100,7 +100,9 @@ export class View {
     const color: N = p.getTextureNode('output'), depth: N = p.getTextureNode('depth'), move: N = p.getTextureNode('velocity');
     let out: N = color;
     if (q.ao) {
-      const normals = sample((at: N) => unpackRGBToNormal(p.getTextureNode('normal').sample(at)) as N), dark: N = own(ao(depth, normals as N, camera)); dark.resolutionScale = 0.5; dark.radius.value = 0.6; dark.thickness.value = 1; dark.scale.value = 1.15;
+      const normals = sample((at: N) => unpackRGBToNormal(p.getTextureNode('normal').sample(at)) as N), dark: N = own(ao(depth, normals as N, camera)); dark.resolutionScale = 0.5; dark.radius.value = 0.6; dark.thickness.value = 0.4; dark.scale.value = 1.15;
+      // Another pattern every frame, which the smoothing over time below turns into even shade; always the same one leaves specks on light paint.
+      dark.useTemporalFiltering = true;
       // Lamps and lit windows are not dimmed by corners.
       out = vec4(color.rgb.mul(mix(dark.getTextureNode().r, float(1), smoothstep(0.7, 2.2, luminance(color.rgb)))), 1);
     }

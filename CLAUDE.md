@@ -12,7 +12,7 @@ Browser car showcase: choose a car in the garage, choose a city, cruise slowly t
 - Look at pictures before calling a visual change done, in at least a bright street (the Square) and a dark one (a side street).
 - Nothing may allocate in a frame loop. Randomness comes from `rng(seed)` in `core/math.ts`, so every load is the same city.
 - Code style: short modules, plain words for names, a doc comment that says why. Shader code is untyped on purpose (`TSL as any`).
-- The starter car stays in the garage; the owner wants it there.
+- Only real cars belong in the garage. The owner had the made-up starter car removed.
 
 ## Map of the code
 | | |

@@ -21,16 +21,18 @@ export interface Design extends Omit<CarEntry, 'paints' | 'build'> {
   art(): THREE.Texture;
   /** Colour of the seats, linear. */
   hide: [number, number, number];
+  /** How much wider the back wheels are; 1 if left out. */
+  rear?: number;
 }
 
 /** What the rest of the game sees of a design. */
 export function entryOf(design: Design): CarEntry {
-  let made: Parts | null = null; const { parts, anchors: _a, paints, art: _t, hide: _h, ...said } = design;
+  let made: Parts | null = null; const { parts, anchors: _a, paints, art: _t, hide: _h, rear: _r, ...said } = design;
   return { ...said, paints: swatches(paints), build: async (kit) => assemble(kit, design, (made ??= parts())) };
 }
 
 /** Puts parts, materials and wheels together to a car that steers, rolls and leans. The same for every car. */
-function assemble(kit: Kit, { id, size, anchors, paints, art, hide }: Design, g: Parts): CarModel {
+function assemble(kit: Kit, { id, size, anchors, paints, art, hide, rear = 1 }: Design, g: Parts): CarModel {
   const m = materials(kit, { paints, art: art(), hide }), root = new THREE.Group(), body = new THREE.Group(); root.name = id; root.add(body);
   const put = (name: keyof Parts, material: THREE.Material, parent: THREE.Object3D, shadow = true) => { const mesh = new THREE.Mesh(g[name], material); mesh.name = name; mesh.castShadow = shadow; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
   put('paint', m.paint, body); put('chrome', m.chrome, body); put('dark', m.dark, body); put('hide', m.hide, body); put('lamps', m.lamps, body, false); put('decal', m.decal, body, false);
@@ -38,7 +40,7 @@ function assemble(kit: Kit, { id, size, anchors, paints, art, hide }: Design, g:
 
   // Each wheel: a knee that steers, inside it the part that turns. The left ones are the same part, facing the other way.
   const wheels = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([side, end]) => {
-    const knee = new THREE.Group(), hub = new THREE.Group(), face = new THREE.Group(); knee.position.set((side * size.track) / 2, size.wheelRadius, (end * size.wheelbase) / 2); if (side < 0) face.rotation.y = Math.PI; hub.add(face); knee.add(hub); root.add(knee);
+    const knee = new THREE.Group(), hub = new THREE.Group(), face = new THREE.Group(); knee.position.set((side * size.track) / 2, size.wheelRadius, (end * size.wheelbase) / 2); if (side < 0) face.rotation.y = Math.PI; if (end > 0) face.scale.x = rear; hub.add(face); knee.add(hub); root.add(knee);
     put('tyre', m.rubber, face); put('cover', m.chrome, face); return { knee, hub, side, front: end < 0 };
   });
   m.setPaint(paints[0].id); m.setLights({ head: false, brake: false, reverse: false, left: false, right: false });

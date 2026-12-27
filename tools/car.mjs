@@ -1,6 +1,6 @@
 // Every picture a new car has to be good in, taken in the real game: garage, street, film and photo.
 //   CAR=<id> node tools/shot.mjs '/' shots/<id> tools/car.mjs
-const id = process.env.CAR ?? 'starter';
+const id = process.env.CAR ?? 'cobra-427';
 const wait = 'const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), until = async (test) => { for (let i = 0; i < 400 && !test(); i++) await wait(100); };';
 const view = (name) => [`garage-${name}`, `app.showroom.goTo('${name}')`, { wait: 2600 }];
 const says = 'const s = app.drive.state; return `${app.city.car.root.name}, ${Math.round(Math.abs(s.speed) * 3.6)} km/h at ${s.position.x.toFixed(0)}, ${s.position.z.toFixed(0)}`';

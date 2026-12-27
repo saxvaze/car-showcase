@@ -257,10 +257,10 @@ const JOURNEYS = {
   /** Another car, and back again: what stands in the garage is what drives, and the old one is gone. */
   async swap(j) {
     const { b } = j; await j.open(); await b.press('Enter'); await j.until(`app.mode === 'garage'`);
-    const CARS = [['Starter', 'starter', 2.6], ['Cadillac Coupe', 'cadillac-59', 3.302]];
+    const CARS = [['Cobra 427', 'cobra-427', 2.286], ['Cadillac Coupe', 'cadillac-59', 3.302]];
     for (const [i, [label, id, wheelbase]] of CARS.entries()) {
       await j.click(`^${label}$`); j.check(`${label}: it comes onto the table`, await j.until(`app.showCar.root.name === '${id}' && app.garage.world.scene.getObjectByName('${id}')`, 15000), await j.js('return app.showCar.root.name')); await pause(2500); await j.shot(`garage-${id}`);
-      await j.click('choose a city'); await j.until(`app.mode === 'maps'`); const ms = await j.drive(), at = await j.js(`const ids = ['starter', 'cadillac-59'], roots = app.city.world.scene.children.filter((o) => ids.includes(o.name)).map((o) => o.name); return { name: app.city.car.root.name, roots, wheelbase: app.drive.size.wheelbase, speed: app.drive.state.speed }`);
+      await j.click('choose a city'); await j.until(`app.mode === 'maps'`); const ms = await j.drive(), at = await j.js(`const ids = ['cobra-427', 'cadillac-59'], roots = app.city.world.scene.children.filter((o) => ids.includes(o.name)).map((o) => o.name); return { name: app.city.car.root.name, roots, wheelbase: app.drive.size.wheelbase, speed: app.drive.state.speed }`);
       j.check('the city has that car', at.name === id, at.name); j.check('and only that one', at.roots.length === 1 && at.roots[0] === id, at.roots.join(', ')); j.check('it drives with its own size', Math.abs(at.wheelbase - wheelbase) < 1e-6, `wheelbase ${at.wheelbase} m, opened in ${fix(ms / 1000)} s`);
       await b.keyDown('w'); await pause(3000); const v = await j.js('return app.drive.state.speed'); await b.keyUp('w'); j.check('W drives off', v > at.speed + 3, `${fix(at.speed * 3.6)} to ${fix(v * 3.6)} km/h in 3 s`); await j.shot(`drive-${id}`);
       if (i < CARS.length - 1) { await b.press('Escape'); await j.until(`app.mode === 'menu'`); await j.click('garage'); j.check('the menu leads back to the garage', await j.until(`app.mode === 'garage'`, 3000)); await pause(800); }

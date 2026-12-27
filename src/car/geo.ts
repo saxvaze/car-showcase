@@ -260,6 +260,14 @@ export class Shape {
 /** Like `both`, for parts that go into several shapes at once. */
 export const twice = (shapes: Shape[], make: () => void) => { const was = shapes.map((s) => [s.count, s.index.length]); make(); shapes.forEach((s, i) => s.mirror(was[i][0], was[i][1])); };
 
+/** A cushion: the outline `[z, y]` seen from the side, drawn from x0 to x1 with rounded ends. */
+export function cushion(s: Shape, outline: V2[], x0: number, x1: number, r: number, tag: Tag, seg = 40) {
+  const p = even(through(outline, true), seg) as V2[], c = p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]), X: [number, number][] = [];
+  for (let i = 0; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); X.push([x0 + r * (1 - Math.sin(a)), r * (1 - Math.cos(a))]); }
+  X.reverse(); X.forEach((q) => (q[1] = r - Math.sqrt(Math.max(0, r * r - (x0 + r - q[0]) ** 2)))); const left = X.map(([x, k]): [number, number] => [x, k]).sort((a, b) => a[0] - b[0]), right = left.map(([x, k]): [number, number] => [x1 - (x - x0), k]).reverse(), all = [...left, ...range(x0 + r, x1 - r, 5).slice(1, -1).map((x): [number, number] => [x, 0]), ...right];
+  s.skin(all.map(([x, k]) => p.map(([z, y]): V3 => { const dz = z - c[0], dy = y - c[1], l = Math.hypot(dz, dy) || 1, q = Math.max(0, l - k) / l; return [x, c[1] + dy * q, c[0] + dz * q]; })), { closedV: true, tag, uv: (i, j) => [all[i][0], j / seg], flip: true });
+}
+
 /** Steps from 0 to `n`, `per` of them in each unit. */
 export const steps = (n: number, per: number) => Array.from({ length: n * per + 1 }, (_, i) => i / per);
 export const range = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
