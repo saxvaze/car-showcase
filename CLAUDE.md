@@ -60,7 +60,7 @@ Web Audio only, everything synthesised: two engine loops (easy and working) writ
 - **A city:** an entry in `MAPS` (`app.ts`), `public/<id>.jpg`, a drawing in `ui/plan.ts`. `createCity` and `city/plan.ts` still know only one city, so the plan has to become a parameter first.
 
 ## Checking
-`npm test` (rules and geometry, about 20 s), `npm run typecheck`, `npm run build`. Pictures with real key presses: `node tools/shot.mjs '/?lab=city&at=6,-60,0' shots/x steps.mjs` (`steps.mjs` format at the top of the tool). GPU cost: the same tool with `tools/passes.mjs`; passes overlap on Apple GPUs, so only its merged "busy" number means anything, and `cost().gpu` also counts waiting for the CPU. Labs offer `look([eye],[target],fov)`, `cost()`, and in `car` and `city` also `car` and `state`; the app is `window.app`.
+`npm test` (rules and geometry, about 10 s), `npm run typecheck`, `npm run build`. Pictures with real key presses: `node tools/shot.mjs '/?lab=city&at=6,-60,0' shots/x steps.mjs` (`steps.mjs` format at the top of the tool). GPU cost: the same tool with `tools/passes.mjs`; passes overlap on Apple GPUs, so only its merged "busy" number means anything, and `cost().gpu` also counts waiting for the CPU. Labs offer `look([eye],[target],fov)`, `cost()`, and in `car` and `city` also `car` and `state`; the app is `window.app`.
 
 ## Traps
 - Shader and limit errors show up as a black or missing surface plus a console error, never as a crash: read the console.

@@ -74,7 +74,7 @@ describe('the traffic', () => {
   it('runs for half an hour by itself: no touch, no red light, nobody stuck, nothing pops up in view', () => {
     const s = watch({ minutes: 30, seed: 3 }); console.log('alone', s);
     expect(s.cars).toBeGreaterThan(0.3); expect(s.parked).toBeGreaterThan(0.1); expect(s.kerb).toBeGreaterThan(0.1); expect(s.person).toBeGreaterThan(0.2); expect(s.red).toBe(0); expect(s.popped).toBe(0); expect(s.idle).toBeLessThan(75); expect(s.km).toBeGreaterThan(30); expect(s.bays).toBeGreaterThan(3); expect(s.hard).toBeLessThan(8.1); expect(s.near).toBeGreaterThan(10);
-  }, 40000);
+  });
   it('gets along for half an hour with a player who does whatever comes to mind', () => {
     const r = rng(21); let c: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }, until = 0;
     const s = watch({ minutes: 30, seed: 8, drive: (d, dt, t, cars, people) => {
@@ -82,7 +82,7 @@ describe('the traffic', () => {
       d.step(dt, c, cars, people);
     } }); console.log('player', s);
     expect(s.player).toBeGreaterThan(-0.05); expect(s.cars).toBeGreaterThan(0.1); expect(s.parked).toBeGreaterThan(0.02); expect(s.kerb).toBeGreaterThan(0.05); expect(s.red).toBe(0); expect(s.popped).toBe(0); expect(s.idle).toBeLessThan(110); expect(s.near).toBeGreaterThan(6);
-  }, 40000);
+  });
   it('waits for a player who stands in the only lane of a street, then goes round him', () => {
     let first = 0; const s = watch({ minutes: 6, seed: 4, people: false, place: [-10, 2, -Math.PI / 2], drive: (d, dt, _, cars) => d.step(dt, { throttle: 0, brake: 0.4, steer: 0, handbrake: true }, cars, []), look: (sim, t) => { if (!first && sim.cars.some((c: Car) => c.dodge)) first = t; } }); console.log('street', s, first);
     expect(s.passes).toBeGreaterThan(0); expect(s.player).toBeGreaterThan(0.1); expect(s.idle).toBeLessThan(110);
