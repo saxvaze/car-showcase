@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
+import ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
@@ -9,10 +10,23 @@ import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { N } from './bake';
+import { SIZE } from './bounce';
 import { LAYER, type Look, type Quality } from './types';
 // three's node types fight more than they help, so shader code is untyped on purpose.
-const { Fn, acesFilmicToneMapping, convertToTexture, float, hash, interleavedGradientNoise, luminance, mix, mrt, normalView, output, packNormalToRGB, pass, sample, screenCoordinate, screenUV, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity } = TSL as any;
+const { Fn, acesFilmicToneMapping, convertToTexture, dot, float, hash, interleavedGradientNoise, luminance, mix, mrt, normalView, output, packNormalToRGB, pass, positionView, sample, screenCoordinate, screenUV, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity } = TSL as any;
 
+
+/**
+ * A shop window or a lantern is no point: close to it the light grows no further. Without this, whoever stands by a window
+ * burns out. `SIZE` is the square of a lamp's size in metres; `irradiance` in bounce.ts does the same.
+ */
+type Any = new (...args: N[]) => N;
+class WideLampsNode extends (ClusteredLightsNode as unknown as Any) {
+  _getLightData(index: N) { const l = super._getLightData(index), to = l.viewPosition.sub(positionView), d = dot(to, to); return { ...l, color: l.color.mul(d.div(d.add(SIZE))) }; }
+}
+class WideLamps extends (ClusteredLighting as unknown as Any) {
+  createNode(lights: THREE.Light[] = []) { return new WideLampsNode(this.maxLights, this.tileSize, this.zSlices, this.maxLightsPerCluster).setLights(lights); }
+}
 
 /** `inner` is how many million pixels are really drawn (the rest is rebuilt over time), `outer` how many the finished picture has at most. */
 export const QUALITY: Record<Quality, { inner: number; outer: number; mirror: number; blur: number; ao: boolean; shadows: number; shadowSize: number; probe: number; probeFaces: number }> = {
@@ -37,7 +51,7 @@ export class Engine {
 
   private constructor(readonly host: HTMLElement, requiredLimits: Record<string, number>) {
     this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', requiredLimits } as never);
-    this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.lighting = new ClusteredLighting(1024, 32, 24, 48);
+    this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.lighting = new WideLamps(1024, 32, 24, 48) as N;
     this.renderer.shadowMap.enabled = true;
     host.append(this.renderer.domElement); this.timer = new THREE.GPUTimer(this.renderer);
   }

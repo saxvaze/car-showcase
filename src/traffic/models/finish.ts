@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { bakeTexture, hash1, hash2, type N } from '../../core/bake';
+import type { Kit } from '../../core/types';
 import { ART, artSheet, letterSheet, SHEET } from './letters';
 import { M } from './model';
 // three's node types fight more than they help, so shader code is untyped on purpose.
@@ -44,7 +45,7 @@ const swing = (n: N, at: N) => vec3(n.x.mul(at.z).add(n.z.mul(at.w)), n.y, n.z.m
 /** Which way a distance grows along the surface, as a direction seen by the camera. Its length on the screen does not matter, so it stays clean at every size. */
 const along = (d: N, n: N) => { const sx = positionView.dFdx(), sy = positionView.dFdy(), g = sy.cross(n).mul(d.dFdx()).add(n.cross(sx).mul(d.dFdy())), l = g.length(); return g.mul(sx.cross(sy).dot(n).sign()).div(l.max(1e-9)); };
 
-export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.StorageBufferAttribute; b: THREE.StorageBufferAttribute; cap: number }): Finishes {
+export function finishes({ renderer, probe }: Pick<Kit, 'renderer' | 'probe'>, low: { a: THREE.StorageBufferAttribute; b: THREE.StorageBufferAttribute; cap: number }): Finishes {
   const rows = new Array(M.Count * 2).fill(0).map(() => new THREE.Vector4(0, 0, 0, 1)), col = new THREE.Color();
   for (const [m, c, r, metal, coat] of TABLE) { col.set(c); rows[m * 2].set(col.r, col.g, col.b, r); rows[m * 2 + 1].set(metal, coat, 0, 0); }
   const table = uniformArray(rows, 'vec4'), beads = bakeBeads(renderer), letters = letterSheet(), art = artSheet();
@@ -123,6 +124,7 @@ export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.Storage
   const near = new THREE.MeshPhysicalNodeMaterial(); near.name = 'fleet near'; near.positionNode = placed(positionGeometry, normalGeometry);
   dress(near, { local: varying(positionGeometry), normal: varying(normalGeometry), info: varying(attribute('info', 'vec4')), more: varying(attribute('more', 'vec4')), at: varying(inst.at), paint: inst.paint, lamp: inst.lamp, misc: inst.misc, fine: true });
 
+  near.envNode = probe.env(true);
   // All cars far away are one draw: every instance picks its own shape out of one long list.
   const id = vertexIndex.add(int(attribute('iMisc', 'vec4').w.add(0.5)).mul(low.cap)), a = storage(low.a, 'vec4', low.a.count).toReadOnly().element(id), bb = storage(low.b, 'vec4', low.b.count).toReadOnly().element(id);
   const far = new THREE.MeshPhysicalNodeMaterial(); far.name = 'fleet far'; far.positionNode = placed(a.xyz, bb.xyz);
@@ -131,7 +133,7 @@ export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.Storage
   dress(far, { local: varying(a.xyz), normal: varying(bb.xyz), info: varying(vec4(a.w, bb.w, 1, 1)), more: vec4(1, 0.5, 0.5, 0), at: varying(inst.at), paint: inst.paint, lamp: inst.lamp, misc: inst.misc, fine: false });
 
   // Glass takes light away from what is behind it and lays its reflection on top.
-  const glass = new THREE.MeshPhysicalNodeMaterial(); glass.name = 'fleet glass'; glass.positionNode = placed(positionGeometry, normalGeometry); glass.transparent = true; glass.blending = THREE.CustomBlending; glass.blendSrc = THREE.OneFactor; glass.blendDst = THREE.OneMinusSrcAlphaFactor; glass.blendSrcAlpha = THREE.ZeroFactor; glass.blendDstAlpha = THREE.OneFactor;
+  const glass = new THREE.MeshPhysicalNodeMaterial(); glass.name = 'fleet glass'; glass.positionNode = placed(positionGeometry, normalGeometry); glass.transparent = true; glass.envNode = probe.env(true); glass.blending = THREE.CustomBlending; glass.blendSrc = THREE.OneFactor; glass.blendDst = THREE.OneMinusSrcAlphaFactor; glass.blendSrcAlpha = THREE.ZeroFactor; glass.blendDstAlpha = THREE.OneFactor;
   {
     const info = varying(attribute('info', 'vec4')), more = varying(attribute('more', 'vec4')), part = info.x.add(0.5).floor().toVar(), nL = varying(normalGeometry).normalize(), local = varying(positionGeometry), at = varying(inst.at), e = more.x, f = e.fwidth().max(0.0005);
     const pane = is(part, M.Glass, M.Tint, M.Screen), frit = smoothstep(float(-0.02).sub(f), float(-0.02).add(f), e).mul(pick(pane, float(1), float(0))), red = is(part, M.RedLens);
@@ -143,7 +145,7 @@ export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.Storage
   }
 
   // Wheels: turned to their side, rolled, steered, put under the car.
-  const wheel = new THREE.MeshPhysicalNodeMaterial(); wheel.name = 'fleet wheels';
+  const wheel = new THREE.MeshPhysicalNodeMaterial(); wheel.name = 'fleet wheels'; wheel.envNode = probe.env(true);
   {
     const hub = attribute('iHub', 'vec4'), roll = attribute('iRoll', 'vec4'), look = varying(attribute('iLook', 'vec4')), more = attribute('more', 'vec4'), still = more.w, size = hub.y.div(0.338);
     const turn = (v: N, steer: N, spin: N) => { const p = vec3(v.x.mul(hub.w), v.y, v.z.mul(hub.w)), t = spin.negate().mul(still.oneMinus()), c = cos(t), s = sin(t), q = vec3(p.x, p.y.mul(c).sub(p.z.mul(s)), p.y.mul(s).add(p.z.mul(c))), a = cos(steer), b = sin(steer); return vec3(q.x.mul(a).add(q.z.mul(b)), q.y, q.z.mul(a).sub(q.x.mul(b))); };

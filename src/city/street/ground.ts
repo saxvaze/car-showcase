@@ -20,7 +20,9 @@ const share = (name: string) => ({ normal: property('vec3', name + 'N'), rough: 
 const steep = (): N => mix(float(1), float(3.4), smoothstep(0.08, 0.5, cameraPosition.sub(positionWorld).normalize().y));
 
 function wetMaterial(kit: Kit, s: ReturnType<typeof share>, color: N): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial() as N; m.colorNode = color; m.roughnessNode = s.rough; m.metalnessNode = s.metal;
+  const m = new THREE.MeshStandardNodeMaterial() as N; m.colorNode = color;
+  // The mirror shows the lamps as they are. What they add themselves is only the wide shimmer round it, or a light box would burn a white spot into every puddle.
+  m.roughnessNode = s.rough.max(0.29); m.metalnessNode = s.metal;
   m.normalNode = cameraViewMatrix.mul(vec4(s.normal, 0)).xyz.normalize();
   // The picture of the street is the only thing mirrored here: the still surroundings would light it twice.
   m.envNode = vec3(0); m.emissiveNode = kit.mirror.at(s.mirror, s.normal).mul(s.wet).mul(steep()).add(s.glow);

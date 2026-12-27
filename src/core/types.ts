@@ -27,8 +27,8 @@ export interface Kit {
   lamps: { add(spec: LampSpec): THREE.PointLight | THREE.SpotLight; power(light: THREE.PointLight | THREE.SpotLight, candela: number): void };
   /** The wet ground: a node with what the street reflects here. See `src/core/mirror.ts`. */
   mirror: { at(rough: any, normal: any): any };
-  /** The live surroundings of the player's car, for `material.envNode`. Only for the player's car: it is taken from there. */
-  probe: { env(): any };
+  /** The live surroundings of the player's car, for `material.envNode`. It is taken from there; `env(true)` is for others near it. */
+  probe: { env(other?: boolean): any };
 }
 
 /** A plain box that stands in for something when bounced light is baked. Centre and full size. */

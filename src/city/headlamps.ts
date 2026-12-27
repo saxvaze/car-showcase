@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { lerp, smooth } from '../core/math';
 import type { CarLights, CarModel, CarState } from '../core/types';
 import type { Lamps } from '../core/lamps';
 
@@ -24,10 +25,12 @@ export class Headlamps {
     this.back = [side(-1), side(1)]; this.tails = this.back.map(() => lamps.add({ at: [0, -20, 0], color: '#ff1a0c', power: 0.1, reach: 7 }));
   }
 
-  update(s: CarState, on: CarLights) {
+  /** Seen from the front, the beam would burn a white hole into the wet road, so from there (`eye`) it is turned down, as a film crew would. */
+  update(s: CarState, on: CarLights, eye?: THREE.Vector3) {
     const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), put = (p: THREE.Vector3, out: THREE.Vector3) => out.set(s.position.x + p.x * cos + p.z * sin, s.position.y + p.y + s.heave, s.position.z - p.x * sin + p.z * cos);
     put(this.front, this.beam.position); put(this.v.set(this.front.x, this.front.y - 0.42 + s.pitch * 14, this.front.z - 16), this.beam.target.position);
-    this.beam.intensity = on.head ? 3200 : 0; this.beam.shadow.needsUpdate = on.head; this.beam.visible = on.head;
+    let glare = 0; if (eye) { const dx = eye.x - this.beam.position.x, dz = eye.z - this.beam.position.z; glare = smooth(-0.1, 0.75, -(dx * sin + dz * cos) / (Math.hypot(dx, dz) + 0.01)); }
+    this.beam.intensity = on.head ? lerp(3200, 200, glare) : 0; this.beam.shadow.needsUpdate = on.head; this.beam.visible = on.head;
     this.back.forEach((p, i) => { put(p, this.tails[i].position); this.lamps.power(this.tails[i], (on.head ? 1.6 : 0) + (on.brake ? 5 : 0)); });
   }
 }

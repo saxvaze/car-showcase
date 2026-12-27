@@ -5,12 +5,15 @@ import type { Bounce, LampSpec } from './types';
 
 export interface Volume { center: [number, number, number]; size: [number, number, number]; /** Metres between probes. */ step: [number, number]; voxel: number; priority: number; rays?: number; bounces?: number }
 
+/** Square of how wide a lamp is, in metres: nearer than that its light grows no further. */
+export const SIZE = 1.5;
+
 /** Light a lamp throws on a point with this normal, before anything stands in the way. */
 export function irradiance(l: LampSpec, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
   const dx = l.at[0] - x, dy = l.at[1] - y, dz = l.at[2] - z, d2 = dx * dx + dy * dy + dz * dz;
   if (d2 > l.reach * l.reach) return 0;
   const d = Math.sqrt(d2) + 1e-4, facing = (dx * nx + dy * ny + dz * nz) / d; if (facing <= 0) return 0;
-  let e = (l.power * facing) / Math.max(d2, 0.25) * Math.max(0, 1 - (d / l.reach) ** 4) ** 2;
+  let e = (l.power * facing) / (d2 + SIZE) * Math.max(0, 1 - (d / l.reach) ** 4) ** 2;
   if (l.cone) { const tx = l.cone.to[0] - l.at[0], ty = l.cone.to[1] - l.at[1], tz = l.cone.to[2] - l.at[2], t = Math.hypot(tx, ty, tz), c = -(dx * tx + dy * ty + dz * tz) / (d * t), a = Math.cos(l.cone.angle), b = Math.cos(l.cone.angle * (1 - (l.cone.soft ?? 0.7))), s = Math.min(1, Math.max(0, (c - a) / (b - a || 1e-4))); e *= s * s * (3 - 2 * s); }
   return e;
 }

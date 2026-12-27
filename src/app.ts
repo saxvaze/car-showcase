@@ -90,7 +90,7 @@ export class App {
       try { this.city = await createCity(this.engine, CARS.find((c) => c.id === this.carId)!, this.paint, (share, label) => this.ui.loading(share, label)); } catch (e) { console.error(e); this.mode = 'problem'; this.ui.problem('The city did not open', 'Something went wrong while it was being built. Reload the page to try again.'); return; }
       this.drive = new Drive(this.city.car.size); this.cinema = new Cinema(this.city.world); this.city.people.onFlash = (at) => this.sound.shutter(at);
     } else this.city.car.setPaint(this.paint);
-    this.drive!.reset(START.x, START.z, START.yaw); this.cam = new PlayerCamera(); this.lamps = true; this.fade = 0; this.last = performance.now(); this.go('drive');
+    this.drive!.reset(START.x, START.z, START.yaw); this.cam = new PlayerCamera(); this.cam.anchors = this.city.car.anchors; this.lamps = true; this.fade = 0; this.last = performance.now(); this.go('drive');
   }
 
   /** One frame of whatever is on. */
@@ -108,7 +108,7 @@ export class App {
     if (live) {
       const byHand = this.input.controls(), c: Controls = this.film ? this.pilot.controls(s, f) : byHand; d.step(Math.min(dt, 0.05), c, f.vehicles, f.walkers); f.car = s; f.focus.copy(s.position);
       const blink = f.t % 0.8 < 0.45, on: CarLights = { head: this.lamps, brake: s.brake > 0.05, reverse: s.reverse, left: turn.left && blink, right: turn.right && blink };
-      car.root.position.copy(s.position); car.root.rotation.y = s.yaw; car.pose(s); car.setLights(on); car.update?.(f); lights.update(s, on);
+      car.root.position.copy(s.position); car.root.rotation.y = s.yaw; car.pose(s); car.setLights(on); car.update?.(f); lights.update(s, on, world.camera.position);
       if (this.film) this.cinema!.update(dt, s, f); else this.cam.update(dt, s, world.camera, f);
       this.ui.hud({ kmh: Math.abs(s.speed) * 3.6, gear: s.reverse ? 'R' : 'D', place: placeAt(s.position.x, s.position.z), camera: this.cam.mode, cinema: this.film, lights: this.lamps });
     } else if (this.mode === 'photo') { this.input.controls(); this.photo(); }

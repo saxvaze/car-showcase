@@ -44,13 +44,13 @@ export class Probe {
     r.setRenderTarget(was); r.toneMapping = tone; this.hidden.forEach((o, i) => (o.visible = seen[i]));
   }
 
-  /** For `material.envNode` of car paint, chrome and glass. */
-  env(): N { return new CanyonNode(this); }
+  /** For `material.envNode` of car paint, chrome and glass. `other`: of things that stand further off, without the extra shine. Never of anything on LAYER.PROBE, which would be mirrored in itself. */
+  env(other = false): N { return new CanyonNode(this, other); }
 
   /** Where a ray from this point of the surface leaves the canyon, seen from the middle of the picture. */
   bend(dir: N): N {
     return Fn(() => {
-      const d = vec3(dir).toVar(), p = positionWorld.sub(this.origin).toVar(), h = this.half;
+      const h = this.half, d = vec3(dir).toVar(), p = positionWorld.sub(this.origin).clamp(h.mul(-0.85), h.mul(0.85)).toVar();
       const safe = d.sign().add(d.equal(0).select(vec3(1), vec3(0))).mul(d.abs().max(1e-4)).toVar();
       const far = safe.greaterThan(0).select(h.sub(p), vec3(h.x, float(1.2), h.z).negate().sub(p)).div(safe).toVar();
       return p.add(d.mul(far.x.min(far.y).min(far.z).max(0.01))).normalize();
@@ -68,7 +68,7 @@ class MirrorOnly extends Base { setup(builder: N) { this.updateBefore(builder); 
  * pixel, and the frames before smooth it out.
  */
 class CanyonNode extends (THREE as N).Node {
-  constructor(private probe: Probe) { super('vec3'); }
+  constructor(private probe: Probe, private other: boolean) { super('vec3'); }
   static get type() { return 'CanyonNode'; }
   setup(builder: N) {
     if (isSoft(builder)) return vec3(0);
@@ -77,7 +77,7 @@ class CanyonNode extends (THREE as N).Node {
       const d = vec3(materialEnvRotation.mul(dir)).toVar(), cone = rough.mul(rough).mul(1.25).toVar(), lod = log2(cone.mul(size * 0.64).max(1)).toVar(), side = cross(d, d.y.abs().greaterThan(0.9).select(vec3(1, 0, 0), vec3(0, 1, 0))).normalize().toVar(), up = cross(side, d).toVar();
       const turn = interleavedGradientNoise(screenCoordinate.xy).mul(Math.PI / 2).toVar(), sum = vec3(0).toVar();
       for (let i = 0; i < 4; i++) { const a = turn.add((i * Math.PI) / 2), r = cone.mul(i % 2 ? 0.45 : 0.95); sum.addAssign(cubeTexture(map, d.add(side.mul(cos(a).mul(r))).add(up.mul(sin(a).mul(r)))).level(lod).rgb); }
-      return sum.mul(0.25).mul(this.probe.gain);
+      return sum.mul(0.25).mul(this.other ? 1.2 : this.probe.gain);
     })();
   }
 }

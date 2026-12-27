@@ -44,7 +44,7 @@ export function createFleet(kit: Kit): Fleet {
   // The simple shapes of all kinds, one after the other, each padded to the same length.
   const cap = Math.max(...low.map((l) => l.solid.idx.length)), A = new Float32Array(cap * KINDS.length * 4), B = new Float32Array(cap * KINDS.length * 4);
   low.forEach(({ solid: m }, k) => m.idx.forEach((v, i) => { const o = (k * cap + i) * 4; A.set([m.pos[v * 3 + 2], m.pos[v * 3 + 1], -m.pos[v * 3], m.info[v * 4]], o); B.set([m.nor[v * 3 + 2], m.nor[v * 3 + 1], -m.nor[v * 3], m.info[v * 4 + 1]], o); }));
-  const mat = finishes(kit.renderer, { a: new THREE.StorageBufferAttribute(A, 4), b: new THREE.StorageBufferAttribute(B, 4), cap });
+  const mat = finishes(kit, { a: new THREE.StorageBufferAttribute(A, 4), b: new THREE.StorageBufferAttribute(B, 4), cap });
   const mesh = (g: THREE.BufferGeometry, m: THREE.Material, only: (p: Pass) => number) => { const o = new THREE.Mesh(g, m) as THREE.Mesh & { count: number }; o.frustumCulled = false; o.count = 0; o.onBeforeRender = (_r, scene, camera) => { const p = passOf(scene as THREE.Scene, camera); if (p === 'eye') look(camera); o.count = only(p); }; object.add(o); return o; };
 
   const blocks: Block[] = [], nearCount: number[] = KINDS.map(() => 0);
