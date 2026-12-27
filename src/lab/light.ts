@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { GROUND, tiles, VOLUMES } from '../city/light';
 import { BLOCKS, KERB, LAMPS, LOTS, START } from '../city/plan';
-import type { Bounce, Part } from '../core/types';
+import type { Bounce, CarModel, CarState, Part } from '../core/types';
+import { Headlamps } from '../city/headlamps';
 import { Lab, type LabPage } from './lab';
 
 /** The whole city as grey boxes under its real lamps: is the bounced light right, and what does it cost? `&gi=0` leaves it out. */
@@ -19,5 +20,10 @@ export default (async (engine) => {
   glow.count = n; glow.computeBoundingSphere(); root.add(glow); world.add({ object: root, bounce } as Part);
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.8, 64, 32), new THREE.MeshStandardNodeMaterial({ color: '#bbbbbb', roughness: 1 })); ball.position.set(START.x, 0.8, START.z - 10); ball.castShadow = true; world.scene.add(ball); world.frame.focus.copy(ball.position);
   world.scene.updateMatrixWorld(true); const t = performance.now(); if (q.get('gi') !== '0') await world.bake(VOLUMES, GROUND, tiles()); Object.assign(window, { bakeMs: Math.round(performance.now() - t), n: world.specs.length });
+  if (q.get('head')) {
+    const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), lights = new Headlamps(world.scene, world.lamps, { anchors: { headlamps: [v(-0.7, 0.72, -2.5), v(0.7, 0.72, -2.5)], taillamps: [v(-0.85, 0.8, 3.1), v(0.85, 0.8, 3.1)] } } as unknown as CarModel, 2048), state = { position: v(START.x, 0, START.z), yaw: 0, heave: 0, pitch: 0 } as unknown as CarState;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.7, 0.3), wall); post.position.set(START.x + 1.6, 0.85, START.z - 14); post.castShadow = true; world.scene.add(post);
+    lab.onFrame = () => lights.update(state, { head: true, brake: true, reverse: false, left: false, right: false });
+  }
   return lab;
 }) satisfies LabPage;

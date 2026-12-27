@@ -18,8 +18,8 @@ function cloudNoise(size = 48): THREE.Data3DTexture {
   return tex;
 }
 
-export interface SkyLook { zenith: THREE.ColorRepresentation; horizon: THREE.ColorRepresentation; /** The light of the city on the underside of the clouds. */ glow: THREE.ColorRepresentation; moon: THREE.ColorRepresentation; moonAt: [number, number, number]; cover: number; haze: number; hazeColor: THREE.ColorRepresentation }
-export const CITY_NIGHT: SkyLook = { zenith: '#03060f', horizon: '#1a1a2b', glow: '#c0713a', moon: '#c9d8ff', moonAt: [0.35, 0.42, -0.72], cover: 0.5, haze: 0.0021, hazeColor: '#4a3340' };
+export interface SkyLook { zenith: THREE.ColorRepresentation; horizon: THREE.ColorRepresentation; /** The light of the city on the underside of the clouds. */ glow: THREE.ColorRepresentation; moon: THREE.ColorRepresentation; moonAt: [number, number, number]; cover: number; haze: number; /** Colour of the haze between the walls, and up at the roofs. */ hazeLow: THREE.ColorRepresentation; hazeHigh: THREE.ColorRepresentation }
+export const CITY_NIGHT: SkyLook = { zenith: '#03060f', horizon: '#171a29', glow: '#b8794a', moon: '#c9d8ff', moonAt: [0.35, 0.42, -0.72], cover: 0.5, haze: 0.0021, hazeLow: '#5b4a3c', hazeHigh: '#33405c' };
 
 /**
  * Night sky with real clouds: marched through a block of noise, lit from below by the city and from the side by
@@ -80,11 +80,11 @@ export class Sky {
     scene.add(this.mesh); scene.background = new THREE.Color(look.horizon).lerp(new THREE.Color(look.zenith), 0.6);
 
     // Haze: thickest at street level, glowing with the colour of the city, thinner towards the roofs.
-    const hz = c(look.hazeColor), dens = uniform(look.haze), H = 70;
+    const low = c(look.hazeLow), high = c(look.hazeHigh), dens = uniform(look.haze), H = 70;
     const ray = positionWorld.sub(cameraPosition), dist = ray.length(), y0 = cameraPosition.y.max(0), dy = ray.y, slope = dy.div(H);
     const thick = exp(y0.div(-H)).mul(slope.abs().lessThan(0.001).select(float(1), exp(slope.negate()).oneMinus().div(slope)));
     const amount = exp(dist.mul(dens).mul(thick).negate()).oneMinus().clamp(0, 0.96);
-    scene.fogNode = fog(mix(hz.mul(0.30), hz.mul(0.13), smoothstep(0, 140, positionWorld.y)), amount);
+    scene.fogNode = fog(mix(low.mul(0.3), high.mul(0.16), smoothstep(0, 110, positionWorld.y)), amount);
     for (let i = 0; i < Sky.STRIPS; i++) this.draw(i);
   }
 

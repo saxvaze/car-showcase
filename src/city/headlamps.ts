@@ -7,7 +7,7 @@ function beam(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'lighter';
   const lobe = (x: number, y: number, rx: number, ry: number, a: number) => { g.save(); g.translate(x, y); g.scale(rx, ry); const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, `rgba(255,246,226,${a})`); f.addColorStop(0.35, `rgba(255,238,206,${a * 0.55})`); f.addColorStop(1, 'rgba(255,220,170,0)'); g.fillStyle = f; g.fillRect(-1, -1, 2, 2); g.restore(); };
   for (const x of [98, 158]) { lobe(x, 136, 46, 22, 0.85); lobe(x, 146, 84, 46, 0.4); } lobe(128, 158, 120, 72, 0.22);
-  const cut = g.createLinearGradient(0, 96, 0, 134); cut.addColorStop(0, 'rgba(0,0,0,1)'); cut.addColorStop(1, 'rgba(0,0,0,0)'); g.globalCompositeOperation = 'source-over'; g.fillStyle = cut; g.fillRect(0, 0, 256, 134);
+  const cut = g.createLinearGradient(0, 96, 0, 134); cut.addColorStop(0, 'rgba(0,0,0,0.9)'); cut.addColorStop(1, 'rgba(0,0,0,0)'); g.globalCompositeOperation = 'source-over'; g.fillStyle = cut; g.fillRect(0, 0, 256, 134);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -26,8 +26,8 @@ export class Headlamps {
 
   update(s: CarState, on: CarLights) {
     const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), put = (p: THREE.Vector3, out: THREE.Vector3) => out.set(s.position.x + p.x * cos + p.z * sin, s.position.y + p.y + s.heave, s.position.z - p.x * sin + p.z * cos);
-    put(this.front, this.beam.position); put(this.v.set(this.front.x, this.front.y - 1.15 + s.pitch * 14, this.front.z - 16), this.beam.target.position);
-    this.beam.intensity = on.head ? 5200 : 0; this.beam.shadow.needsUpdate = on.head; this.beam.visible = on.head;
-    this.back.forEach((p, i) => { put(p, this.tails[i].position); this.lamps.power(this.tails[i], (on.head ? 1.6 : 0) + (on.brake ? 9 : 0)); });
+    put(this.front, this.beam.position); put(this.v.set(this.front.x, this.front.y - 0.42 + s.pitch * 14, this.front.z - 16), this.beam.target.position);
+    this.beam.intensity = on.head ? 3200 : 0; this.beam.shadow.needsUpdate = on.head; this.beam.visible = on.head;
+    this.back.forEach((p, i) => { put(p, this.tails[i].position); this.lamps.power(this.tails[i], (on.head ? 1.6 : 0) + (on.brake ? 5 : 0)); });
   }
 }
