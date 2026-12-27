@@ -134,22 +134,42 @@ export async function createGarage(engine: Engine): Promise<Garage> {
     const v = 90 + 1300 * r() ** 1.9, lane = Math.round(r.range(-14, 14)) * 74 + r.range(-3, 3), across = r.chance(0.35), [x, z] = turned(across ? r.range(-1000, 1000) : lane, across ? Math.round(v / 95) * 95 : v, -0.75 * Math.PI + 0.12);
     if (x > 60 || z < -60) spot(x, -34 + r.range(0, 7), z, r.range(0.25, 0.9) * (r.chance(0.07) ? 2 : 1), r.chance(0.05) ? r.pick(['#ff3a26', '#53e0a0', '#6fb4ff']) : undefined);
   }
-  for (let i = 0; i < 48; i++) { const a = r.range(-0.15, Math.PI / 2 + 0.15), d = r.range(330, 820), x = Math.sin(a) * d, z = -Math.cos(a) * d, tall = r.range(20, 110) * (r.chance(0.2) ? 1.5 : 1), wide = r.range(9, 20), warm = r.pick(['#ffcf94', '#ffe6c8', '#dbe6ff', '#ffbf7a']); for (let y = 0; y < tall; y += 9) for (let q = -wide; q <= wide; q += 9) if (r.chance(0.42)) spot(x + Math.cos(a) * q, -30 + y, z + Math.sin(a) * q, r.range(0.16, 0.55), warm); if (r.chance(0.5)) spot(x, -24 + tall, z, 0.3, '#ff3a26'); }
+  for (let i = 0; i < 20; i++) { const a = r.range(-0.15, Math.PI / 2 + 0.15), d = r.range(330, 700), x = Math.sin(a) * d, z = -Math.cos(a) * d, tall = r.range(16, 62), wide = r.range(9, 20), warm = r.pick(['#ffcf94', '#ffe6c8', '#dbe6ff', '#ffbf7a']); for (let y = 0; y < tall; y += 9) for (let q = -wide; q <= wide; q += 9) if (r.chance(0.42)) spot(x + Math.cos(a) * q, -30 + y, z + Math.sin(a) * q, r.range(0.16, 0.55), warm); if (r.chance(0.5)) spot(x, -24 + tall, z, 0.3, '#ff3a26'); }
   const disc = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), rr = length(uv().sub(0.5)).mul(2); disc.fog = false;
   disc.colorNode = instanceColor.mul(smoothstep(1, 0.88, rr)).mul(smoothstep(0.5, 0.95, rr).mul(0.4).add(0.72)).mul(0.5);
   const city = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), disc, spots.length), pose = new THREE.Object3D(); city.renderOrder = 1;
   spots.forEach((s, i) => { pose.position.set(s.x, s.y, s.z); pose.lookAt(0, 1.4, 0); pose.scale.setScalar(s.s); pose.updateMatrix(); city.setMatrixAt(i, pose.matrix); city.setColorAt(i, s.c); }); city.layers.enable(LAYER.PROBE); city.frustumCulled = false; scene.add(city);
+  // Midtown, a mile off: soft dark towers with a few people still up. Far ones are drawn first and are closer in colour to the sky.
+  const towers: { a: number; d: number; w: number; h: number; seed: number }[] = [];
+  for (let i = 0; i < 150; i++) {
+    // Three clusters: one behind each view the camera likes.
+    const a = r.range(-0.4, 2.6), d = r.range(760, 1500), crowd = [0.42, 1.3, 2.1].reduce((s, c) => s + Math.exp(-(((a - c) / 0.18) ** 2)), 0), h = (r.range(40, 92) + crowd * r.range(30, 165)) * (d / 1100), w = r.range(26, 62), seed = r.range(0, 90);
+    towers.push({ a, d, w, h, seed }); if (h > 120 && r.chance(0.6)) towers.push({ a, d: d + 1, w: w * r.range(0.4, 0.66), h: h * r.range(1.12, 1.34), seed: seed + 7 });
+  }
+  towers.sort((p, q) => q.d - p.d);
+  const block = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), tower = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); tower.fog = false;
+  block.setAttribute('tower', new THREE.InstancedBufferAttribute(new Float32Array(towers.flatMap((t) => [t.w, t.h, t.seed, t.d])), 4));
+  const own = attribute('tower', 'vec4'), dice = (p: any) => p.dot(vec2(12.9898, 78.233)).sin().mul(4375.85).fract(), metres = uv().mul(own.xy), grid = metres.div(vec2(7.5, 8.5)), cell = grid.floor(), chance = dice(cell.add(own.z)), late = dice(vec2(cell.y, own.z)), glow = smoothstep(0.62, 0.12, length(grid.fract().sub(0.5)));
+  const people = glow.mul(chance.lessThan(late.lessThan(0.09).select(float(0.62), float(0.15))).select(float(1), float(0))).mul(dice(cell.add(own.z.add(3.7))).mul(0.8).add(0.25)), crown = smoothstep(26, 4, own.y.sub(metres.y)).mul(dice(vec2(own.z, 5.1)).greaterThan(0.72).select(float(1), float(0)));
+  tower.colorNode = mix(vec3(0.0026, 0.0038, 0.0078), vec3(0.0078, 0.0098, 0.0165), smoothstep(760, 1500, own.w)).add(mix(vec3(1, 0.68, 0.36), vec3(0.72, 0.84, 1), dice(cell.add(own.z.mul(1.7))).pow(2.4)).mul(people).mul(0.058)).add(vec3(1, 0.72, 0.42).mul(crown).mul(0.012));
+  tower.opacityNode = smoothstep(0, 4, metres.x.min(own.x.sub(metres.x))).mul(smoothstep(0, 5, own.y.sub(metres.y)));
+  const skyline = new THREE.InstancedMesh(block, tower, towers.length); skyline.renderOrder = 0; skyline.frustumCulled = false; skyline.layers.enable(LAYER.PROBE);
+  towers.forEach((t, i) => { pose.position.set(Math.sin(t.a) * t.d, -34, -Math.cos(t.a) * t.d); pose.rotation.set(0, -t.a, 0); pose.scale.set(t.w, t.h, 1); pose.updateMatrix(); skyline.setMatrixAt(i, pose.matrix); }); scene.add(skyline);
   const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false }), up = positionWorld.sub(vec3(0, 1.4, 0)).normalize().y; dome.fog = false;
-  dome.colorNode = mix(mix(vec3(0.052, 0.034, 0.03), vec3(0.004, 0.0065, 0.014), smoothstep(-0.02, 0.13, up)), vec3(0.012, 0.0085, 0.008), smoothstep(-0.002, -0.05, up));
+  dome.colorNode = mix(mix(vec3(0.0125, 0.0155, 0.0265), vec3(0.0018, 0.0032, 0.0084), smoothstep(-0.01, 0.24, up).pow(0.7)).add(vec3(0.021, 0.0105, 0.005).mul(smoothstep(0.05, 0, up))), vec3(0.0065, 0.006, 0.0075), smoothstep(-0.002, -0.05, up));
   const night = put(new THREE.SphereGeometry(1900, 48, 32), dome, { probe: true }); night.renderOrder = -1; night.frustumCulled = false;
   // The panes: at night they show the room as much as the city.
   const pane = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); pane.fog = false;
-  pane.colorNode = mirrorOf(probe).mul(0.05);
+  // They must not show the card, which is not there; it hangs before the two glass walls. The light wall is brighter for the paint than for the eye, so it is taken back here.
+  const { reflectVector: back } = TSL as any, tx = back.x.greaterThan(0).select(float(HX), float(-HX)).sub(positionWorld.x).div(back.x), tz = back.z.greaterThan(0).select(float(HZ), float(-HZ)).sub(positionWorld.z).div(back.z);
+  pane.colorNode = mirrorOf(probe).mul(0.05).mul(tx.lessThan(tz).select(back.x.greaterThan(0).select(float(0), float(0.26)), back.z.lessThan(0).select(float(0), float(1))));
   put(mergeGeometries([new THREE.PlaneGeometry(HX * 2, TOP).translate(0, TOP / 2, -HZ + 0.02), new THREE.PlaneGeometry(HZ * 2, TOP).rotateY(-Math.PI / 2).translate(HX - 0.02, TOP / 2, 0)]), pane, { fine: true }).renderOrder = 2;
 
   // Lamps that go with the shining things. Three of them can throw the car's shadow.
   const lit: { light: ReturnType<typeof lamps.add>; power: number; from: number }[] = [], lamp = (spec: Parameters<typeof lamps.add>[0], from: number) => lit.push({ light: lamps.add(spec), power: spec.power, from });
-  for (const [x, z, p, l] of [[0, -3.4, 110, 2], [-2.3, 1.2, 90, 1], [2.3, 4.2, 90, 3]]) lamp({ at: [x, RAFT - 0.05, z], color: '#ffe9d2', power: p, reach: 16, hero: true, cone: { to: [x * 0.6, 0, z * 0.9], angle: 1.12, soft: 1 } }, delayOf(l, 2));
+  for (const [x, z, p, l] of [[0, -3.4, 34, 2], [-2.3, 1.2, 26, 1], [2.3, 4.2, 26, 3]]) lamp({ at: [x, RAFT - 0.05, z], color: '#ffe9d2', power: p, reach: 14, hero: true, cone: { to: [x * 0.6, 0, z * 0.9], angle: 1.12, soft: 1 } }, delayOf(l, 2));
+  // One strong lamp leaves one hot blob on metal paint. A row of weak ones under the tubes melts into a band that runs along the body.
+  for (const l of [1, 3]) for (let p = 0; p < PIECES; p++) lamp({ at: [LINES[l] * 1.15, RAFT - 0.05, (p - 2) * PIECE], color: '#ffe9d2', power: 20, reach: 10 }, delayOf(l, p));
   for (const [x, z] of POSTS) lamp({ at: [x * 0.945, TOP - 0.5, z], color: '#ffc98f', power: 26, reach: 7, cone: { to: [x * 0.975, 0, z], angle: 0.42, soft: 1 } }, 2.4 + Math.abs(z) * 0.06);
   for (let x = -10.4; x < 12; x += 5.2) lamp({ at: [x, TOP - 0.25, HZ - 0.75], color: '#ffbf80', power: 42, reach: 9, cone: { to: [x, 0, HZ - 0.12], angle: 0.75, soft: 1 } }, 3 + Math.abs(x) * 0.05);
 

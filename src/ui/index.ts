@@ -164,7 +164,7 @@ export class Ui {
   photo(on: boolean) { this.setOver('photo', on); }
   cinema(on: boolean) { this.root.classList.toggle('cinema', on); this.cameraPick.set(on ? 'cinema' : this.lastCamera); }
   /** Tells the menu what is set now, if it was not set here. */
-  settings(now: { quality?: Quality; volume?: number; camera?: string }) { if (now.quality) this.qualityPick.set(now.quality); if (now.volume !== undefined) { this.el.volume.value = String(Math.round(now.volume * 100)); this.showVolume(); } if (now.camera) this.cameraPick.set(now.camera); }
+  settings(now: { quality?: Quality; volume?: number; camera?: string; paint?: string }) { const tin = this.car?.paints.find((p) => p.id === now.paint); if (tin) { this.paints.set(tin.id); say(this.el.paintName, tin.name); } if (now.quality) this.qualityPick.set(now.quality); if (now.volume !== undefined) { this.el.volume.value = String(Math.round(now.volume * 100)); this.showVolume(); } if (now.camera) this.cameraPick.set(now.camera); }
 
   private openOwnMenu() { this.ownMenu = true; this.openMenu(false); }
   private closeOwnMenu() { this.ownMenu = false; this.setOver('menu', false); }

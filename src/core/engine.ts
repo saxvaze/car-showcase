@@ -35,14 +35,18 @@ export class Engine {
   ease = 1;
   size = { w: 1, h: 1 };
 
-  private constructor(readonly host: HTMLElement) {
-    this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
+  private constructor(readonly host: HTMLElement, requiredLimits: Record<string, number>) {
+    this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', requiredLimits } as never);
     this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.lighting = new ClusteredLighting(1024, 32, 24, 48);
     this.renderer.shadowMap.enabled = true;
     host.append(this.renderer.domElement); this.timer = new THREE.GPUTimer(this.renderer);
   }
 
-  static async create(host: HTMLElement, quality: Quality = 'high') { const e = new Engine(host); e.quality = quality; await e.renderer.init(); e.fit(); return e; }
+  static async create(host: HTMLElement, quality: Quality = 'high') {
+    // The wet road reads more textures at once than the 16 that every device promises; ask for what this one can do.
+    type Gpu = { requestAdapter(o: object): Promise<{ limits: Record<string, number> } | null> }; const adapter = await (navigator as unknown as { gpu: Gpu }).gpu.requestAdapter({ powerPreference: 'high-performance' }), limits: Record<string, number> = {};
+    if (adapter) limits.maxSampledTexturesPerShaderStage = Math.min(32, adapter.limits.maxSampledTexturesPerShaderStage);
+    const e = new Engine(host, limits); e.quality = quality; await e.renderer.init(); e.fit(); return e; }
 
   /** Compares the size of the window every frame: browsers report changes late or not at all. */
   fit(): boolean {
