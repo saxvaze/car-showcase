@@ -70,7 +70,7 @@ export class Ui {
   // ---- building ----
 
   private el = { badge: h('div', 'badge'), small: h('div', 'small'), year: h('span', 'year'), name: h('span', 'name'), line: h('p', 'line'), facts: h('dl', 'facts'), paintName: h('p', 'label paint-name'), picture: h('div', 'picture'), mapName: h('h1', 'big'), mapPlace: h('p', 'label'), mapLine: h('p', 'line'), plan: h('div', 'plan'), loadName: h('p', 'big'), loadLabel: h('p', 'label'), loadShare: h('p', 'share'), fill: h('i', 'fill'), toast: h('p', 'toast'), problemTitle: h('h1', 'big'), problemText: h('p', 'line'), kmh: h('b', 'kmh', '0'), place: h('p', 'place'), camera: h('p', 'label camera'), tips: h('p', 'tips'), hint: h('p', 'hint'), volume: h('input', 'volume'), volumeText: h('output', ''), top: h('div', 'bar top'), bottom: h('div', 'bar bottom'), resume: null as unknown as HTMLButtonElement, quit: null as unknown as HTMLButtonElement, needle: null as unknown as SVGGElement, run: null as unknown as SVGPathElement, quadrant: h('p', 'quadrant', ...GEARS.map((g) => h('span', '', g))), menuTitle: h('p', 'label', 'Paused') };
-  private paints!: Choice; private views!: Choice; private cars!: HTMLElement; private qualityPick!: Choice; private cameraPick!: Choice; private mapPick!: Choice; private tabs!: Choice; private primary = {} as Record<string, HTMLElement>;
+  private paints!: Choice; private views!: Choice; private other!: HTMLElement; private cars!: HTMLElement; private qualityPick!: Choice; private cameraPick!: Choice; private mapPick!: Choice; private tabs!: Choice; private primary = {} as Record<string, HTMLElement>;
 
   private build() {
     const { el, on, data, root } = this, part = (name: keyof Ui['parts'], ...kids: Child[]) => (this.parts[name] = h('section', name, ...kids));
@@ -80,9 +80,9 @@ export class Ui {
 
     part('title', el.badge, h('p', 'line', 'A slow drive through a city that is still awake.'), h('p', 'label any', 'Press any key'));
     this.tabs = choose('tabs', 'Category', data.categories.map((c) => ({ id: c.id, label: c.name })), (id) => { const c = data.cars.find((x) => x.category === id); if (c) this.showCar(c, true); });
-    this.views = choose('views', 'View', VIEWS.map(([id, label]) => ({ id, label })), (id) => on.view?.(id as ViewName)); this.views.set('whole'); this.cars = h('div', 'cars'); this.paints = choose('paints', 'Paint', [], () => {});
+    this.views = choose('views', 'View', VIEWS.map(([id, label]) => ({ id, label })), (id) => on.view?.(id as ViewName)); this.views.set('whole'); this.cars = h('div', 'cars'); this.other = h('div', 'other', button('step back', '', () => this.nextCar(-1)), h('span', 'label'), button('step', '', () => this.nextCar(1))); this.paints = choose('paints', 'Paint', [], () => {});
     this.primary.garage = button('go', 'Choose a city', () => on.toMaps?.());
-    part('garage', h('header', '', el.small, this.tabs.el, button('plain', 'Settings', () => this.openOwnMenu())), this.views.el, h('div', 'above', h('h1', 'big', el.year, ' ', el.name), h('div', 'sprays', el.paintName, h('div', 'slot'))), h('div', 'below', el.line, el.facts, h('div', 'act', this.cars, this.primary.garage)));
+    part('garage', h('header', '', el.small, this.tabs.el, button('plain', 'Settings', () => this.openOwnMenu())), this.views.el, h('div', 'above', h('div', 'who', h('h1', 'big', el.year, ' ', el.name), this.other), h('div', 'sprays', el.paintName, h('div', 'slot'))), h('div', 'below', el.line, el.facts, h('div', 'act', this.cars, this.primary.garage)));
 
     this.primary.maps = button('go', 'Drive', () => on.drive?.(this.map.id));
     this.mapPick = choose('reel', 'City', data.maps.map((m) => ({ id: m.id, label: m.name, face: h('span', 'frame', h('i'), h('span', '', m.name)) })), (id) => this.showMap(data.maps.find((m) => m.id === id)!)); this.mapPick.el.hidden = data.maps.length < 2; root.classList.toggle('many', data.maps.length > 1);
@@ -124,6 +124,7 @@ export class Ui {
   }
   private turnNeedle: (t: number) => void = () => {};
 
+  private nextCar(by: number) { const same = this.data.cars.filter((c) => c.category === this.car.category); this.showCar(same[(same.indexOf(this.car) + by + same.length) % same.length], true); }
   private showCar(car: CarEntry, tell = false) {
     const { el } = this; this.car = car; say(el.year, String(car.year)); say(el.name, car.name); say(el.line, car.line); el.facts.replaceChildren(...car.facts.slice(0, 4).map((f) => h('div', '', h('dt', 'label', f.label), h('dd', '', f.value)))); this.tabs.set(car.category);
     const names = Object.fromEntries(car.paints.map((p) => [p.id, p.name])), next = new Choice('paints', 'Paint', car.paints.map((p) => ({ id: p.id, label: p.name, face: drawChip(p.swatch, 144, 84) })), (id) => { say(el.paintName, names[id]); this.on.paint?.(id); });
@@ -132,6 +133,9 @@ export class Ui {
     const first = old('paint', ''), id = names[first] ? first : car.paints[0]?.id; if (id) { next.set(id); say(el.paintName, names[id]); }
     // More than one car in a category: a quiet row of names above the button.
     const same = this.data.cars.filter((c) => c.category === car.category); this.cars.replaceChildren(...(same.length < 2 ? [] : same.map((c) => { const b = button(c === car ? 'plain now' : 'plain', c.name, () => this.showCar(c, true)); return b; })));
+    // And two arrows beside the name, which nobody can miss.
+    const at = same.indexOf(car), [back, count, on] = this.other.children; this.other.hidden = same.length < 2; say(count, `${at + 1} / ${same.length}`);
+    for (const [b, by, word] of [[back, -1, 'Previous'], [on, 1, 'Next']] as const) b.setAttribute('aria-label', `${word} car: ${same[(at + by + same.length) % same.length].name}`);
     if (tell) this.on.car?.(car.id);
   }
   private plan: Plan | null = null;

@@ -82,6 +82,10 @@ html { font-size: clamp(13px, min(1vw, 1.7778vh), 25px); }
 .ch .paints button:hover { transform: translateY(-0.18rem); } .ch .paints button[aria-checked='true'] { transform: translateY(-0.42rem); } .ch .paints button::after { content: ''; position: absolute; left: 0; right: 0; bottom: -0.62rem; height: 2px; background: var(--ink); transform: scaleX(0); transition: transform 0.6s var(--glide); } .ch .paints button[aria-checked='true']::after { transform: none; }
 .ch .facts { display: flex; gap: 2.6rem; margin-left: auto; } .ch .facts dd { white-space: nowrap; margin-top: 0.15rem; font-size: 1.125rem; }
 .ch .act { display: flex; flex-direction: column; align-items: flex-end; gap: 0.6rem; margin-left: 1.5rem; } .ch .cars { display: flex; gap: 1.6rem; } .ch .cars:empty { display: none; }
+/* The other cars: a plate of metal either side of the count, beside the name. */
+.ch .who { display: flex; align-items: center; gap: 2.2rem; } .ch .other { display: flex; align-items: center; gap: 0.9rem; } .ch .other .label { color: var(--ink); white-space: nowrap; }
+.ch .step { position: relative; width: 4rem; height: max(44px, 2.75rem); border: 1px solid rgb(230 232 234 / 0.55); background: rgb(var(--night) / 0.45); transition: background-color 0.4s, color 0.4s; } .ch .step::after { content: ''; position: absolute; inset: 0 1.05rem; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 12' fill='none' stroke='%23000' stroke-width='1.3'%3E%3Cpath d='M0 6h37M31.5 1l5.5 5-5.5 5'/%3E%3C/svg%3E") center / 100% no-repeat; transition: transform 0.6s var(--glide); } .ch .step.back { transform: scaleX(-1); }
+.ch .step:hover, .ch[data-input='keys'] .step:focus { background: #e6e8ea; color: #0b0c0e; } .ch .step:hover::after { transform: translateX(0.25rem); } .ch .step:active { background: #c9ced3; }
 
 /* ---- cities ---- */
 .ch .here { color: var(--ink); }
@@ -133,3 +137,7 @@ html { font-size: clamp(13px, min(1vw, 1.7778vh), 25px); }
 .ch .toast { position: absolute; left: 50%; top: 3rem; translate: -50% 0; opacity: 0; transition: opacity 0.5s; } .ch .toast.on { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) { .ch *, .ch *::before, .ch *::after { animation: none !important; transition-property: opacity, visibility, color !important; transition-duration: 0.25s !important; transition-delay: 0s !important; } }
+
+/* Little room beside the name: the arrows go above it, and they are enough to choose with. */
+.ch .who h1, .ch .act .go { white-space: nowrap; } .ch .act { flex-shrink: 0; }
+@media (max-width: 1250px) { .ch .who { flex-direction: column-reverse; align-items: flex-start; gap: 0.9rem; } .ch .cars { display: none; } }
