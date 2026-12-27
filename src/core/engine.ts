@@ -1,0 +1,115 @@
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
+import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
+import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import type { N } from './bake';
+import { LAYER, type Look, type Quality } from './types';
+// three's node types fight more than they help, so shader code is untyped on purpose.
+const { Fn, acesFilmicToneMapping, convertToTexture, float, hash, interleavedGradientNoise, luminance, mix, mrt, normalView, output, packNormalToRGB, pass, sample, screenCoordinate, screenUV, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity } = TSL as any;
+
+
+/** `inner` is how many million pixels are really drawn (the rest is rebuilt over time), `outer` how many the finished picture has at most. */
+export const QUALITY: Record<Quality, { inner: number; outer: number; mirror: number; blur: number; ao: boolean; shadows: number; shadowSize: number; probe: number; probeFaces: number }> = {
+  low: { inner: 0.75, outer: 2.1, mirror: 0.35, blur: 0, ao: false, shadows: 1, shadowSize: 512, probe: 128, probeFaces: 1 },
+  medium: { inner: 1.2, outer: 3.7, mirror: 0.45, blur: 6, ao: true, shadows: 2, shadowSize: 1024, probe: 192, probeFaces: 2 },
+  high: { inner: 2, outer: 5, mirror: 0.5, blur: 8, ao: true, shadows: 3, shadowSize: 1024, probe: 256, probeFaces: 3 },
+  ultra: { inner: 3.8, outer: 6, mirror: 0.6, blur: 12, ao: true, shadows: 3, shadowSize: 2048, probe: 384, probeFaces: 6 },
+};
+
+export const NIGHT: Look = {
+  exposure: 1.15, bloom: { strength: 0.32, radius: 0.72, threshold: 1.1 }, saturation: 1.16, contrast: 1.07, shadows: '#020409', lights: '#060301',
+  vignette: 0.34, grain: 0.022, motionBlur: 0.7, fringe: 0.0012, focus: { at: 12, range: 40, size: 0 },
+};
+
+export class Engine {
+  readonly renderer: THREE.WebGPURenderer;
+  readonly timer: THREE.GPUTimer;
+  quality: Quality = 'high';
+  /** Lowered by itself when frames come late, 0.6..1 of the pixels really drawn. */
+  ease = 1;
+  size = { w: 1, h: 1 };
+
+  private constructor(readonly host: HTMLElement) {
+    this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.lighting = new ClusteredLighting(1024, 32, 24, 48);
+    this.renderer.shadowMap.enabled = true;
+    host.append(this.renderer.domElement); this.timer = new THREE.GPUTimer(this.renderer);
+  }
+
+  static async create(host: HTMLElement, quality: Quality = 'high') { const e = new Engine(host); e.quality = quality; await e.renderer.init(); e.fit(); return e; }
+
+  /** Compares the size of the window every frame: browsers report changes late or not at all. */
+  fit(): boolean {
+    const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight, q = QUALITY[this.quality], dpr = Math.min(devicePixelRatio || 1, Math.sqrt((q.outer * 1e6) / (w * h)));
+    if (w === this.size.w && h === this.size.h && Math.abs(dpr - this.renderer.getPixelRatio()) < 0.01) return false;
+    this.size = { w, h }; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h); return true;
+  }
+  /** Share of the finished picture's width and height that is really drawn. */
+  get scale() { const q = QUALITY[this.quality], r = this.renderer.getPixelRatio(), s = Math.sqrt((q.inner * this.ease * 1e6) / (this.size.w * this.size.h * r * r)); return s > 0.96 ? 1 : Math.max(0.4, Math.round(s * 50) / 50); }
+}
+
+/** One camera on one scene, and everything between the lens and the screen. */
+export class View {
+  private pipe: THREE.RenderPipeline | null = null;
+  private pass: N; private built = '';
+  readonly u = {
+    exposure: uniform(1), bloomK: uniform(0), bloomR: uniform(0), bloomT: uniform(1), sat: uniform(1), con: uniform(1), low: uniform(new THREE.Color()), high: uniform(new THREE.Color()),
+    vig: uniform(0), grain: uniform(0), blur: uniform(0), fringe: uniform(0), focusAt: uniform(10), focusRange: uniform(40), focusSize: uniform(0), seed: uniform(0), fade: uniform(1),
+  };
+
+  constructor(readonly engine: Engine, readonly scene: THREE.Scene, readonly camera: THREE.PerspectiveCamera, public look: Look = structuredClone(NIGHT)) { camera.layers.enable(LAYER.FINE); }
+
+  private build() {
+    this.dispose();
+    const { scene, camera, u } = this, q = QUALITY[this.engine.quality], scale = this.engine.scale, pipe = new THREE.RenderPipeline(this.engine.renderer);
+    const p: N = (this.pass = pass(scene, camera)); p.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity })); p.setResolutionScale(scale);
+    p.getTexture('normal').type = THREE.UnsignedByteType;
+    const color: N = p.getTextureNode('output'), depth: N = p.getTextureNode('depth'), move: N = p.getTextureNode('velocity');
+    let out: N = color;
+    if (q.ao) {
+      const normals = sample((at: N) => unpackRGBToNormal(p.getTextureNode('normal').sample(at)) as N), dark: N = ao(depth, normals as N, camera); dark.resolutionScale = 0.5; dark.radius.value = 0.6; dark.thickness.value = 1; dark.scale.value = 1.15;
+      // Lamps and lit windows are not dimmed by corners.
+      out = vec4(color.rgb.mul(mix(dark.getTextureNode().r, float(1), smoothstep(0.7, 2.2, luminance(color.rgb)))), 1);
+    }
+    // Single glowing pixels would crawl: soften them before they are gathered over time.
+    out = vec4(out.rgb.min(vec3(60)), 1);
+    out = scale < 1 ? taau(out, depth, move, camera) : traa(out, depth, move, camera);
+    if (q.blur > 0) out = motionBlur(convertToTexture(out) as N, move.xy.mul(vec2(0.5, -0.5)).mul(u.blur).clamp(-0.05, 0.05), q.blur as N);
+    if (this.look.focus.size > 0) out = dof(out, p.getViewZNode(), u.focusAt, u.focusRange, u.focusSize);
+    out = convertToTexture(out);
+    const glow: N = bloom(out, 1, 0.7, 1); glow.strength = u.bloomK; glow.radius = u.bloomR; glow.threshold = u.bloomT;
+    const lens: N = out;
+    const graded = Fn(() => {
+      const off = screenUV.sub(0.5).toVar(), r2 = off.dot(off).toVar(), shift = off.mul(r2).mul(u.fringe).mul(8);
+      const c = vec3(lens.sample(screenUV.add(shift)).r, lens.sample(screenUV).g, lens.sample(screenUV.sub(shift)).b).add(glow.rgb).toVar();
+      c.mulAssign(u.exposure.mul(r2.mul(u.vig).mul(2).oneMinus()).mul(u.fade));
+      const film = vec3((acesFilmicToneMapping as N)(c, float(1.05))).toVar(), l = luminance(film).toVar();
+      film.assign(mix(vec3(l), film, u.sat)); film.addAssign(u.low.mul(l.oneMinus().pow(4))); film.addAssign(u.high.mul(smoothstep(0.3, 1, l)));
+      film.assign(film.max(0).pow(vec3(1 / 2.2))); film.assign(film.sub(0.42).mul(u.con).add(0.42).clamp(0, 1));
+      return vec4(film, 1);
+    })();
+    const crisp: N = sharpen(graded, scale < 1 ? 0.35 : 0.7);
+    const grain = hash(screenCoordinate.x.add(screenCoordinate.y.mul(1973)).add(u.seed)).sub(0.5).mul(u.grain).mul(luminance(crisp.rgb).oneMinus().mul(0.8).add(0.2)).add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(255));
+    // Already in the screen's own curve, so nothing may be converted again.
+    pipe.outputColorTransform = false; pipe.outputNode = vec4(crisp.rgb.add(grain), 1);
+    this.pipe = pipe; this.built = this.key();
+  }
+  private key() { return [this.engine.quality, this.engine.scale < 1, this.look.focus.size > 0].join(); }
+
+  render(dt: number) {
+    const l = this.look, u = this.u; this.engine.fit();
+    const a = this.engine.size.w / this.engine.size.h; if (Math.abs(this.camera.aspect - a) > 1e-4) { this.camera.aspect = a; this.camera.updateProjectionMatrix(); }
+    if (!this.pipe || this.built !== this.key()) this.build();
+    if (this.pass.getResolutionScale() !== this.engine.scale) this.pass.setResolutionScale(this.engine.scale);
+    u.exposure.value = l.exposure; u.bloomK.value = l.bloom.strength; u.bloomR.value = l.bloom.radius; u.bloomT.value = l.bloom.threshold; u.sat.value = l.saturation; u.con.value = l.contrast; u.low.value.set(l.shadows); u.high.value.set(l.lights);
+    u.vig.value = l.vignette; u.grain.value = l.grain; u.blur.value = l.motionBlur * 0.5 * Math.min(1.5, 1 / 60 / Math.max(dt, 1 / 240)); u.fringe.value = l.fringe; u.focusAt.value = l.focus.at; u.focusRange.value = l.focus.range; u.focusSize.value = l.focus.size; u.seed.value = (u.seed.value + 7.13) % 1000;
+    this.pipe!.render();
+  }
+  dispose() { this.pipe?.dispose(); this.pass?.dispose?.(); this.pipe = null; }
+}

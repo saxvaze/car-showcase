@@ -1,0 +1,32 @@
+import type * as THREE from 'three/webgpu';
+import { QUALITY, type Engine } from '../core/engine';
+import type { CarEntry, CarLights, CarModel, Part } from '../core/types';
+import { World } from '../core/world';
+import { Headlamps } from './headlamps';
+import { GROUND, tiles, VOLUMES } from './light';
+import { START } from './plan';
+
+export interface City { world: World; car: CarModel; lights: Headlamps; people: Part & { onFlash?: (at: THREE.Vector3) => void }; train: { z: number; on: boolean } }
+
+/** Builds the whole place, one part after another, so the loading screen can show true progress. */
+export async function createCity(engine: Engine, entry: CarEntry, paint: string, tell: (share: number, label: string) => void): Promise<City> {
+  const world = new World(engine), { kit } = world, breathe = () => new Promise((r) => setTimeout(r)), step = async (share: number, label: string) => { tell(share, label); await breathe(); };
+  world.frame.focus.set(START.x, 0, START.z);
+  await step(0.02, 'Laying the streets');
+  const [{ createStreet, train }, { createBuildings, createSkyline }, { createSigns }, { createFleet }, { createTraffic }, { createPeople }] = await Promise.all([import('./street'), import('./buildings'), import('./signs'), import('../traffic/models'), import('../traffic'), import('../people')]);
+  world.add(await createStreet(kit));
+  await step(0.16, 'Raising the buildings'); world.add(await createBuildings(kit)); world.add(createSkyline(kit));
+  await step(0.34, 'Hanging the signs'); world.add(await createSigns(kit));
+  await step(0.42, 'Filling the kerbs'); const fleet = createFleet(kit); world.add(createTraffic(kit, fleet));
+  await step(0.5, 'Waking the neighbours'); const people = await createPeople(kit); world.add(people);
+  await step(0.58, 'Bringing the car round'); const car = await entry.build(kit); car.setPaint(paint); world.scene.add(car.root); world.probe.hide(car.root);
+  const lights = new Headlamps(world.scene, world.lamps, car, QUALITY[engine.quality].shadowSize);
+  await step(0.64, 'Letting the light bounce'); world.scene.updateMatrixWorld(true);
+  await world.bake(VOLUMES, GROUND, tiles(), (s) => tell(0.64 + s * 0.2, 'Letting the light bounce'));
+  await step(0.85, 'Polishing the glass'); world.capture([START.x, 6, 60], 1);
+  await step(0.88, 'Warming the engine'); await world.prepare();
+  tell(1, 'Ready');
+  return { world, car, lights, people, train };
+}
+
+export const NO_LIGHTS: CarLights = { head: false, brake: false, reverse: false, left: false, right: false };

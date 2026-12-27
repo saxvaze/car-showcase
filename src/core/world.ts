@@ -1,0 +1,68 @@
+import * as THREE from 'three/webgpu';
+import { bakeBounce, litTiles, type Volume } from './bounce';
+import { Engine, QUALITY, View } from './engine';
+import { Lamps } from './lamps';
+import { Mirror } from './mirror';
+import { Probe, stillEnv } from './probe';
+import { Sky, type SkyLook } from './sky';
+import { LAYER, type Bounce, type Frame, type Kit, type LampSpec, type Look, type Part } from './types';
+
+/** A place with its light: scene, lamps, sky, wet mirror, live reflections and bounced light, all kept in step. */
+export class World {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.15, 1500);
+  readonly view: View;
+  readonly lamps: Lamps;
+  readonly mirror: Mirror;
+  readonly probe: Probe;
+  readonly sky: Sky | null;
+  readonly parts: Part[] = [];
+  /** Every lamp as it was asked for; the light bake reads them. */
+  readonly specs: LampSpec[] = [];
+  readonly frame: Frame = { dt: 0, t: 0, eye: new THREE.Vector3(), focus: new THREE.Vector3(), car: null, vehicles: [], walkers: [] };
+  /** Where the live reflections are taken from, above `focus`. */
+  probeHeight = 0.9;
+
+  constructor(readonly engine: Engine, o: { look?: Look; sky?: SkyLook | null } = {}) {
+    const q = QUALITY[engine.quality], add = Lamps.prototype.add;
+    this.view = new View(engine, this.scene, this.camera, o.look); this.lamps = new Lamps(q.shadows, q.shadowSize); this.scene.add(this.lamps.group);
+    this.lamps.add = (s: LampSpec) => { this.specs.push(s); return add.call(this.lamps, s); };
+    this.mirror = new Mirror(this.scene, 0, q.mirror); this.probe = new Probe(engine.renderer, this.scene, q.probe, q.probeFaces);
+    this.sky = o.sky === null ? null : new Sky(engine.renderer, this.scene, o.sky);
+  }
+
+  get kit(): Kit { return { renderer: this.engine.renderer, quality: this.engine.quality, lamps: this.lamps, mirror: this.mirror, probe: this.probe }; }
+
+  /** Takes a picture of the finished place, once, for all glass and metal that does not have the live one. */
+  capture(at: [number, number, number], strength = 1) { this.scene.environmentNode = null; const env = stillEnv(this.engine.renderer, this.scene, new THREE.Vector3(...at)); this.scene.environmentNode = env; this.scene.environmentIntensity = strength; }
+
+  add(part: Part) { this.parts.push(part); this.scene.add(part.object); return part; }
+
+  /** Bakes the bounced light. `tiles` are pieces of ground and wall the lamps shine on. */
+  bake(volumes: Volume[], extra: Bounce[], tiles: Parameters<typeof litTiles>[1], progress?: (share: number) => void) {
+    return bakeBounce(this.engine.renderer, this.scene, [...extra, ...this.parts.flatMap((p) => p.bounce ?? []), ...litTiles(this.specs, tiles)], volumes, progress);
+  }
+
+  /** Moves everything on. The camera must already be where it should be. */
+  update(dt: number, still = false) {
+    const f = this.frame; f.dt = still ? 0 : Math.min(dt, 0.05); f.t += f.dt; f.eye.copy(this.camera.position);
+    for (const p of this.parts) p.update?.(f);
+    this.lamps.update(f); this.sky?.update(f.t, f.eye); this.mirror.tick(); this.mirror.see(this.camera);
+  }
+
+  private at = new THREE.Vector3();
+  render(dt: number, probe = true) {
+    this.scene.updateMatrixWorld();
+    if (probe) this.probe.update(this.at.copy(this.frame.focus).setY(this.frame.focus.y + this.probeHeight));
+    this.view.render(dt);
+  }
+
+  /** Builds every shader before anything is shown, so nothing stops later. */
+  async prepare() {
+    const { renderer } = this.engine; this.camera.layers.enable(LAYER.FINE);
+    const seen: THREE.Object3D[] = []; this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; seen.push(o); } });
+    this.update(0); this.probe.update(this.frame.focus, true); await renderer.compileAsync(this.scene, this.camera); this.render(1 / 60); this.render(1 / 60);
+    for (const o of seen) o.frustumCulled = true;
+    this.render(1 / 60);
+  }
+}

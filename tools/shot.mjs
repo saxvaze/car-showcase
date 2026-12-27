@@ -1,0 +1,47 @@
+// Takes pictures of a page in a headless Chrome with the real GPU (WebGPU on).
+//   node tools/shot.mjs <path> <outDir> <steps.mjs>        e.g. node tools/shot.mjs '/?lab=car' shots/car steps.mjs
+// steps.mjs: export default [ ['name', `js to run in the page (await allowed)`, { wait: 400, size: [1600, 900] }], ... ]
+// A null name runs the js without taking a picture. The value the js returns is printed.
+// The page must set window.ready = true once it can be looked at. Needs `npm run dev` running (port 5200, or PORT=...).
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [path, outDir, file] = process.argv.slice(2);
+const steps = (await import(pathToFileURL(resolve(file)))).default;
+mkdirSync(outDir, { recursive: true });
+// Several people may use this at once: at most two browsers draw at the same time, the others wait their turn.
+const slot = await (async () => { const t0 = Date.now(); for (;;) { for (const i of [0, 1]) { const dir = join(tmpdir(), `cs-shot-slot-${i}`); try { mkdirSync(dir); writeFileSync(join(dir, 'pid'), String(process.pid)); return dir; } catch { try { process.kill(Number(readFileSync(join(dir, 'pid'), 'utf8')), 0); } catch (e) { if (e.code === 'ESRCH') rmSync(dir, { recursive: true, force: true }); } } } if (Date.now() - t0 > 400000) { console.error('no free slot'); process.exit(3); } await new Promise((r) => setTimeout(r, 400)); } })();
+const free = () => { try { rmSync(slot, { recursive: true, force: true }); } catch {} };
+process.on('SIGINT', () => { free(); process.exit(130); }); process.on('SIGTERM', () => { free(); process.exit(143); });
+const profile = mkdtempSync(join(tmpdir(), 'cs-'));
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--enable-features=WebGPUDeveloperFeatures', '--disable-dawn-features=timestamp_quantization', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1600,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const quit = (code) => { chrome.kill('SIGKILL'); free(); setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }); } catch {} process.exit(code); }, 200); };
+const limit = setTimeout(() => { console.error('TIMEOUT'); quit(2); }, Number(process.env.SHOT_TIMEOUT ?? 150) * 1000);
+const base = await new Promise((ok) => { let s = ''; chrome.stderr.on('data', (d) => { s += d; const m = s.match(/ws:\/\/([^/]+)\//); if (m) ok(m[1]); }); });
+const target = (await (await fetch(`http://${base}/json`)).json()).find((t) => t.type === 'page');
+const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((ok) => (ws.onopen = ok));
+let id = 0; const waits = new Map(), seen = new Map();
+const say = (text) => { const n = (seen.get(text) ?? 0) + 1; seen.set(text, n); if (n === 1 && seen.size <= 14) console.log(text.slice(0, 700)); };
+ws.onmessage = (e) => { const m = JSON.parse(e.data);
+  if (m.id) { waits.get(m.id)?.(m); waits.delete(m.id); return; }
+  if (m.method === 'Runtime.exceptionThrown') say('PAGE ERROR ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
+  if (m.method === 'Runtime.consoleAPICalled' && (['error', 'warning'].includes(m.params.type) || process.env.LOGS)) say('CONSOLE ' + m.params.type + ' ' + m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 1800)); };
+const send = (method, params = {}) => new Promise((ok) => { const n = ++id; waits.set(n, ok); ws.send(JSON.stringify({ id: n, method, params })); });
+const run = async (js) => { const r = await send('Runtime.evaluate', { expression: `(async () => { ${js} })()`, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { console.log('STEP ERROR', r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text); return; } return r.result?.result?.value; };
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const size = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+await send('Page.enable'); await send('Runtime.enable'); await size(1600, 900);
+await send('Page.navigate', { url: `http://localhost:${process.env.PORT ?? 5200}${path}` });
+const t0 = Date.now(); let ready = false;
+while (Date.now() - t0 < 120000) { if (await run('return !!window.ready')) { ready = true; break; } await pause(150); }
+console.log(ready ? `ready after ${((Date.now() - t0) / 1000).toFixed(1)} s` : 'NOT READY after 120 s');
+for (const [name, js, o = {}] of steps) {
+  if (o.size) { await size(...o.size); await pause(200); }
+  const v = js ? await run(js) : null; if (v !== undefined && v !== null) console.log(name ?? '-', typeof v === 'string' ? v : JSON.stringify(v));
+  await pause(o.wait ?? 500);
+  if (name) { const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 90 }); writeFileSync(join(outDir, name + '.jpg'), Buffer.from(r.result.data, 'base64')); console.log('saved', join(outDir, name + '.jpg')); }
+}
+for (const [text, n] of seen) if (n > 1) console.log(`(${n} times) ${text.slice(0, 90)}`);
+clearTimeout(limit); quit(0);
