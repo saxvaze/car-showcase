@@ -19,10 +19,11 @@ function water(kit: Kit, maps: GroundMaps): THREE.Mesh {
   const wave = (size: number, vx: number, vz: number) => texture(maps.wear, P.div(size).add(vec2(t.mul(vx / size), t.mul(vz / size)))), a = wave(23, 0.5, 0.22), b = wave(9.1, -0.34, 0.42), e = 0.35;
   // Slopes from the height of the clouds in the wear map: broad swell and short chop.
   const slope = (size: number, vx: number, vz: number) => { const at = P.div(size).add(vec2(t.mul(vx / size), t.mul(vz / size))), h = (o: N) => texture(maps.wear, at.add(o)).x, d = e / size * (size / 9); return vec2(h(vec2(d, 0)).sub(h(vec2(-d, 0))), h(vec2(0, d)).sub(h(vec2(0, -d)))); };
-  const chop = slope(23, 0.5, 0.22).mul(1.5).add(slope(7.3, -0.34, 0.42).mul(0.9)).add(a.w.sub(0.5).mul(b.w.sub(0.5)).mul(0.5)).mul(mix(float(0.22), float(0.5), calm)), n = vec3(chop.x, 1, chop.y).normalize();
+  const chop = slope(23, 0.5, 0.22).mul(1.5).add(slope(7.3, -0.34, 0.42).mul(0.9)).add(a.w.sub(0.5).mul(b.w.sub(0.5)).mul(0.5)).mul(mix(float(0.05), float(0.3), calm)), n = vec3(chop.x, 1, chop.y.mul(0.35)).normalize();
   m.colorNode = vec4(vec3(0.004, 0.0065, 0.008).add(vec3(0.004, 0.006, 0.006).mul(a.x)), 1); m.roughnessNode = float(0.2); m.metalnessNode = float(0); m.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz; m.envNode = vec3(0);
-  m.emissiveNode = Fn(() => kit.mirror.at(mix(float(0.36), float(0.27), calm), n).mul(1.25).add(vec3(0.0035, 0.005, 0.0075)))();
-  const x1 = 1400, g = new THREE.PlaneGeometry(x1 - WATER_X, 1700, 1, 1).rotateX(-Math.PI / 2); g.translate((x1 + WATER_X) / 2, WATER_Y, 0); const mesh = new THREE.Mesh(g, m); mesh.name = 'water'; mesh.layers.set(LAYER.FINE); mesh.receiveShadow = false; return mesh;
+  // The sky lies dark on it, the lamps of the other side in long bright streaks.
+  m.emissiveNode = Fn(() => { const seen = kit.mirror.at(mix(float(0.46), float(0.36), calm), n).toVar(); return seen.mul(mix(float(0.7), float(4.5), smoothstep(0.01, 0.09, seen.dot(vec3(0.3, 0.5, 0.2)))).mul(smoothstep(0.3, 0.75, a.x.mul(0.5).add(b.x.mul(0.5))).mul(1.3).add(0.35))).add(vec3(0.002, 0.0035, 0.005)); })(); m.fog = false;
+  const x1 = 1400, g = new THREE.PlaneGeometry(x1 - WATER_X, 1700, 1, 1).rotateX(-Math.PI / 2); g.translate((x1 + WATER_X) / 2, WATER_Y, 0); const mesh = new THREE.Mesh(g, m); mesh.name = 'water'; mesh.layers.set(LAYER.FINE); mesh.receiveShadow = false; mesh.renderOrder = 3; return mesh;
 }
 
 /** Hull from cross-sections: [along, half width at the deck, half width at the water, height of the deck]. */
@@ -42,9 +43,9 @@ export function createRiver(kit: Kit, pieces: Pieces, trees: Trees, maps: Ground
   // Railing: heavy posts, a rounded rail one wants to lean on, thin bars that vanish first.
   const L = 2.46, bay = sculpt((s) => { s.use(IRON).at(0, 0, 0, (q) => q.lathe([[0.1, 0], [0.1, 0.05], [0.055, 0.1], [0.05, 0.98], [0.075, 1.02], [0.075, 1.07], [0.045, 1.1], [0.075, 1.17], [0.05, 1.24], [0, 1.26]], 7, { crease: 0.7 })).use(WOOD).box(0.12, 0.05, L, 0, 1.12, L / 2, 0.02).use(IRON).box(0.03, 0.04, L, 0, 0.98, L / 2, 0.006).box(0.03, 0.04, L, 0, 0.12, L / 2, 0.006); }), bars = sculpt((s) => { s.use(IRON); for (let i = 1; i < 19; i++) s.box(0.016, 0.86, 0.016, 0, 0.55, (i / 19) * L, 0); });
   // The quay: worn blocks with a thick coping, down into the water.
-  const quay = sculpt((s) => { s.use(skin('#5d584f', 0.7)).box(0.7, 0.32, L - 0.012, 0.02, -0.02, L / 2, 0.05); for (let r = 0; r < 2; r++) s.use(skin(r ? '#3d3a35' : '#4a463f', 0.72)).box(0.5, 1.76, L - 0.03, -0.03 - r * 0.02, -1.06 - r * 1.8, L / 2, 0); });
+  const quay = sculpt((s) => { s.use(skin('#3f3c37', 0.6)).box(0.7, 0.32, L - 0.012, 0.02, -0.02, L / 2, 0.05); for (let r = 0; r < 2; r++) s.use(skin(r ? '#3d3a35' : '#4a463f', 0.72)).box(0.5, 1.76, L - 0.03, -0.03 - r * 0.02, -1.06 - r * 1.8, L / 2, 0); });
   for (let z = z0; z < z1 - 0.1; z += L) { pieces.put(bay, WATER_X - 0.24, y, z); pieces.put(bars, WATER_X - 0.24, y, z, 0, { fine: true }); pieces.put(quay, WATER_X - 0.02, y, z, 0, { tint: 0.85 + 0.3 * Math.abs(Math.sin(z * 3.7)) }); }
-  const post = riverLamp('#ffdcae', 9); for (const l of PROM_LAMPS) { pieces.put(post, l.x, y, l.z); kit.lamps.add({ at: [l.x, y + 3.42, l.z], color: '#ffd09a', power: 130, reach: 16 }); halo.push({ x: l.x, y: y + 3.38, z: l.z, size: 1.7, color: new THREE.Color('#ffbe82').multiplyScalar(0.6) }); }
+  const post = riverLamp('#ffdcae', 9); for (const l of PROM_LAMPS) { pieces.put(post, l.x, y, l.z); kit.lamps.add({ at: [l.x, y + 3.42, l.z], color: '#ffd09a', power: 180, reach: 20 }); halo.push({ x: l.x, y: y + 3.38, z: l.z, size: 1.7, color: new THREE.Color('#ffbe82').multiplyScalar(0.6) }); }
   const seat = bench(1.9); for (const b of PROM_BENCHES) pieces.put(seat, b.x, y, b.z, -Math.PI / 2, { fine: true });
   const edge = sculpt((s) => { s.use(IRON); for (const [a, b] of [[[-0.75, -0.75], [0.75, -0.75]], [[0.75, -0.75], [0.75, 0.75]], [[0.75, 0.75], [-0.75, 0.75]], [[-0.75, 0.75], [-0.75, -0.75]]]) s.tube([[a[0], 0.05, a[1]], [b[0], 0.05, b[1]]], 0.035, 5); s.use(skin('#1b140e', 0.92)).box(1.45, 0.02, 1.45, 0, 0.012, 0, 0); }); for (const [i, t] of PROM_TREES.entries()) { pieces.put(edge, t.x, y, t.z); trees.put(pieces, t.x, y, t.z, 9000 + i * 31, 0.92); }
   // Two things tied up for the night, and what holds them.

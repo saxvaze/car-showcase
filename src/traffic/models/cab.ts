@@ -58,7 +58,7 @@ export function cab(lod: Lod) {
   c.seamA.push((x, y, z) => Math.max(inside(0.03, z - 0.7, b.back(x, z) + 1.91, 0.73 - y), -b.dSide(x, y, z) < 0.02 ? 0.05 : -1));
   c.seamB.push((x, y, z) => { const w = W(x, z); return Math.max(inside(0.02, 1.48 - x, y - (w > 1.36 ? 0.84 : 0.6), 1.38 - w), -1); }, (x, y) => inside(0.02, x + 1.48, y - 0.715));
 
-  c.raise(cageFor(CAB)); c.wells(); c.mirror(0.8, 1.02, { h: 0.145 }); c.handle(0.02, 0.878); c.handle(-1.0, 0.905); c.plate(0.4, 1, 0.05); c.plate(0.81, -1, -0.04); c.discs(); roofSign(c.mid, -0.42, b.onTop(-0.42, 0).p[1] - 0.012, near);
+  c.raise(cageFor(CAB)); c.wells(); c.skirt(0.242, 0.216, 0.3); c.mirror(0.8, 1.02, { h: 0.145 }); c.handle(0.02, 0.878); c.handle(-1.0, 0.905); c.plate(0.4, 1, 0.05); c.plate(0.81, -1, -0.04); c.discs(); roofSign(c.mid, -0.42, b.onTop(-0.42, 0).p[1] - 0.012, near);
   c.wipers(1.05, [{ z: -0.44, to: 0.02, long: 0.62 }, { z: 0.28, to: 0.38, long: 0.42 }]);
   c.cabin({ floor: 0.25, dash: 0.8, hip: 0.54, rows: [-0.05, -0.98], back: -1.78, head: 1.32 });
 

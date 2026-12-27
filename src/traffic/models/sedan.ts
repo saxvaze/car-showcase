@@ -53,7 +53,7 @@ export function sedan(lod: Lod) {
   c.seamB.push((x, y, z) => { const w = W(x, z); return Math.max(inside(0.02, 1.5 - x, y - (w > 1.4 ? 0.765 : 0.6), 1.42 - w), -1); }, (x, y) => inside(0.02, x + 1.5, y - 0.655));
   c.seamB.push(c.onSide((x, y) => Math.hypot((x + 1.62) * 1, (y - 0.8) * 1.15) - 0.075));
 
-  c.raise(cageFor(SEDAN)); c.wells(); c.mirror(0.66, 1.0); c.handle(-0.02, 0.862); c.handle(-1.0, 0.888); c.plate(0.395, 1, 0.06); c.plate(0.745, -1, -0.03); c.discs();
+  c.raise(cageFor(SEDAN)); c.wells(); c.skirt(0.226, 0.208, 0.29); c.mirror(0.66, 1.0); c.handle(-0.02, 0.862); c.handle(-1.0, 0.888); c.plate(0.395, 1, 0.06); c.plate(0.745, -1, -0.03); c.discs();
   c.wipers(0.79, [{ z: -0.42, to: 0.02, long: 0.6 }, { z: 0.3, to: 0.38, long: 0.42 }]);
   c.cabin({ floor: 0.24, dash: 0.62, hip: 0.5, rows: [-0.12, -0.98], back: -1.75, head: 1.27 });
 

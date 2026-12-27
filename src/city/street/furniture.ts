@@ -8,7 +8,7 @@ const IRON = skin('#191c1b', 0.46, 0.35), IRON2 = skin('#232826', 0.5, 0.3), GRE
 export const SKINS = { IRON, IRON2, GREEN, GALV, BRONZE, STEEL, BLACK, RUBBER, WHITE, YELLOW, WOOD, PAPER, CONCRETE, ORANGE, SILVER };
 const lit = (color: string, g: number): Skin => skin(color, 0.4, 0, g);
 /** A plate with something printed on the front and plain metal behind. */
-const sign = (s: Sculpt, w: number, h: number, p: Print, x: number, y: number, z: number, o: { both?: boolean; r?: number; g?: number } = {}) => { s.use(SILVER).box(w + 0.012, h + 0.012, 0.006, x, y, z, 0.002); s.use({ c: [0.8, 0.8, 0.8], r: o.r ?? 0.42, m: 0, g: o.g ?? 0 }).print(w, h, p, x, y, z + 0.0045); if (o.both) s.at(x, y, z - 0.0045, (q) => q.print(w, h, p), { y: Math.PI }); };
+const sign = (s: Sculpt, w: number, h: number, p: Print, x: number, y: number, z: number, o: { both?: boolean; r?: number; g?: number } = {}) => { s.use(SILVER).box(w + 0.012, h + 0.012, 0.006, x, y, z, 0); s.use({ c: [0.8, 0.8, 0.8], r: o.r ?? 0.42, m: 0, g: o.g ?? 0 }).print(w, h, p, x, y, z + 0.0045); if (o.both) s.at(x, y, z - 0.0045, (q) => q.print(w, h, p), { y: Math.PI }); };
 const ringAt = (r: number, y: number, n = 20): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.sin(a) * r, y, Math.cos(a) * r] as V3; });
 
 /** Avenue lamp: a tall tapered post with a slim swept arm and a flat head. The bead is at [0, 8.55, -3.3]. */
@@ -24,20 +24,20 @@ export const avenueLamp = (color: string, glow: number, drop = 0): Shape => scul
 
 const lantern = (s: Sculpt, color: string, glow: number) => {
   // An acorn of milk glass under a bell of iron. Hangs from y 0.
-  s.use(IRON).lathe([[0, 0.02], [0.03, 0.02], [0.035, -0.04], [0.06, -0.06], [0.05, -0.1], [0.1, -0.14], [0.2, -0.2], [0.245, -0.27], [0.255, -0.31], [0.235, -0.32], [0.2, -0.27]].reverse() as [number, number][], 12, { crease: 0.9 });
+  s.use(IRON).lathe([[0, 0.02], [0.03, 0.02], [0.035, -0.04], [0.06, -0.06], [0.05, -0.1], [0.1, -0.14], [0.2, -0.2], [0.245, -0.27], [0.255, -0.31], [0.235, -0.32], [0.2, -0.27]].reverse() as [number, number][], 9, { crease: 0.9 });
   s.use(lit(color, glow)).lathe([[0, -0.66], [0.05, -0.65], [0.12, -0.6], [0.175, -0.5], [0.195, -0.4], [0.19, -0.3]], 12, { crease: 2 }); s.use(IRON).lathe([[0, -0.72], [0.018, -0.7], [0.01, -0.67], [0.03, -0.655]], 8);
   for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; s.tube([[Math.sin(a) * 0.225, -0.3, Math.cos(a) * 0.225], [Math.sin(a) * 0.208, -0.45, Math.cos(a) * 0.208], [Math.sin(a) * 0.14, -0.6, Math.cos(a) * 0.14], [0, -0.68, 0]], 0.008, 4, false); }
 };
 const ornateFoot = (s: Sculpt) => {
-  s.use(IRON).lathe([[0.3, 0], [0.3, 0.07], [0.27, 0.1], [0.25, 0.2], [0.265, 0.23], [0.2, 0.32], [0.165, 0.5], [0.16, 0.72], [0.19, 0.78], [0.2, 0.83], [0.15, 0.9], [0.11, 1.0], [0.13, 1.05], [0.085, 1.12], [0.078, 1.3]], 16, { crease: 0.6 });
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; s.at(Math.sin(a) * 0.172, 0.52, Math.cos(a) * 0.172, (q) => q.box(0.045, 0.34, 0.02, 0, 0, 0, 0.009), { y: a }); }
+  s.use(IRON).lathe([[0.3, 0], [0.3, 0.07], [0.27, 0.1], [0.25, 0.2], [0.265, 0.23], [0.2, 0.32], [0.165, 0.5], [0.16, 0.72], [0.19, 0.78], [0.2, 0.83], [0.15, 0.9], [0.11, 1.0], [0.13, 1.05], [0.085, 1.12], [0.078, 1.3]], 11, { crease: 0.6 });
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; s.at(Math.sin(a) * 0.172, 0.52, Math.cos(a) * 0.172, (q) => q.box(0.045, 0.34, 0.02, 0, 0, 0, 0), { y: a }); }
 };
 /** The old lamps of the side streets: a shepherd's crook with a scroll in it, or two arms like a pair of scales. The bead is at [0, 4.95, -1.25]. */
 export const oldLamp = (color: string, glow: number, twin: boolean): Shape => sculpt((s) => {
   ornateFoot(s); s.lathe([[0.075, 1.28], [0.058, 4.3], [0.075, 4.33], [0.085, 4.37], [0.06, 4.43], [0.05, 4.5]], 14, { flute: 0.12, crease: 0.6 });
   if (!twin) {
-    s.tube(curve([[0, 4.45, 0], [0, 5.15, 0.03], [0, 5.78, -0.12], [0, 6.12, -0.52], [0, 6.06, -0.98], [0, 5.72, -1.22], [0, 5.45, -1.25]], 20), (t) => 0.047 - t * 0.018, 8);
-    const spiral: V3[] = []; for (let i = 0; i <= 22; i++) { const a = -1.9 + i * 0.36, r = 0.36 - i * 0.0135; spiral.push([0, 5.5 + Math.sin(a) * r, -0.52 + Math.cos(a) * r]); } s.tube(spiral, (t) => 0.022 - t * 0.009, 6).tube(curve([[0, 4.9, 0], [0, 5.12, -0.24], [0, 5.22, -0.52]], 6), 0.017, 5);
+    s.tube(curve([[0, 4.45, 0], [0, 5.15, 0.03], [0, 5.78, -0.12], [0, 6.12, -0.52], [0, 6.06, -0.98], [0, 5.72, -1.22], [0, 5.45, -1.25]], 14), (t) => 0.047 - t * 0.018, 6);
+    const spiral: V3[] = []; for (let i = 0; i <= 16; i++) { const a = -1.9 + i * 0.495, r = 0.36 - i * 0.0186; spiral.push([0, 5.5 + Math.sin(a) * r, -0.52 + Math.cos(a) * r]); } s.tube(spiral, (t) => 0.022 - t * 0.009, 4).tube(curve([[0, 4.9, 0], [0, 5.12, -0.24], [0, 5.22, -0.52]], 6), 0.017, 5);
     for (const [y, z] of [[5.02, -0.1], [5.6, 0]] as const) s.at(0, y, z, (q) => q.ball(0.034, 0, 8));
     s.at(0, 5.46, -1.25, (q) => lantern(q, color, glow));
   } else {
@@ -52,10 +52,10 @@ export const riverLamp = (color: string, glow: number): Shape => sculpt((s) => {
 
 /** Three lamps in yellow housings with hoods, looking towards -z. The top lens is at y +0.35. */
 const signalHead = (s: Sculpt) => {
-  for (const i of [-1, 0, 1]) { s.use(YELLOW).box(0.345, 0.335, 0.19, 0, i * 0.345, 0.02, 0.03).box(0.3, 0.3, 0.03, 0, i * 0.345, 0.125, 0.012); s.at(0, i * 0.345, -0.075, (q) => { q.use(shade(YELLOW, 0.8)).lathe([[0.148, 0], [0.152, 0.23]], 9, { from: -2.35, to: 2.35 }).use(BLACK).lathe([[0.143, 0.23], [0.139, 0]], 9, { from: -2.35, to: 2.35 }); }, { x: -Math.PI / 2 }); s.use(BLACK).at(0, i * 0.345, -0.077, (q) => q.lathe([[0.15, 0], [0, 0]], 12), { x: -Math.PI / 2 }); }
+  for (const i of [-1, 0, 1]) { s.use(YELLOW).box(0.345, 0.335, 0.19, 0, i * 0.345, 0.02, 0.03).box(0.3, 0.3, 0.03, 0, i * 0.345, 0.125, 0); s.at(0, i * 0.345, -0.075, (q) => { q.use(shade(YELLOW, 0.8)).lathe([[0.148, 0], [0.152, 0.23]], 9, { from: -2.35, to: 2.35 }).use(BLACK).lathe([[0.143, 0.23], [0.139, 0]], 9, { from: -2.35, to: 2.35 }); }, { x: -Math.PI / 2 }); s.use(BLACK).at(0, i * 0.345, -0.077, (q) => q.lathe([[0.15, 0], [0, 0]], 12), { x: -Math.PI / 2 }); }
   s.use(YELLOW).rod(0.03, 0.5, 0.62, 8).rod(0.025, -0.58, -0.5, 8);
 };
-const walkHead = (s: Sculpt) => { s.use(BLACK).box(0.42, 0.44, 0.17, 0, 0, 0.02, 0.025); s.use(shade(YELLOW, 0.85)).box(0.43, 0.02, 0.2, 0, 0.225, -0.05, 0.004); for (const x of [-0.21, 0.21]) s.box(0.012, 0.4, 0.17, x, 0.02, -0.08, 0.003); };
+const walkHead = (s: Sculpt) => { s.use(BLACK).box(0.42, 0.44, 0.17, 0, 0, 0.02, 0.025); s.use(shade(YELLOW, 0.85)).box(0.43, 0.02, 0.2, 0, 0.225, -0.05, 0); for (const x of [-0.21, 0.21]) s.box(0.012, 0.4, 0.17, x, 0.02, -0.08, 0); };
 
 export interface PostSigns { avenue: Print; street: Print; oneway?: Print; arm: number; /** The street sign hangs across the arm. */ armIsAvenue: boolean }
 /** Corner post with its mast arm along -z. The traffic it serves drives along +x and so looks at faces turned to -x. */

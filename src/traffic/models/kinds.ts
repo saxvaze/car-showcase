@@ -15,5 +15,7 @@ export const KINDS: Kind[] = [
   { id: 'crossover', form: CROSSOVER, build: crossover, weight: 3, parks: true },
   { id: 'van', form: VAN, build: van, weight: 1, parks: true },
 ];
+/** Metres within which a car gets its full shape, at most how many do, and how many simple ones the eye, the wet road and each shadow see. */
+export const LIMIT = { near: 30, most: 12, seen: 100, wet: 44, cast: 20 };
 /** The footprint round the origin that covers the whole car. */
 export const hullOf = (f: Form) => { const w = Math.max(...f.wide.map((p) => p[1])) + Math.max(...f.flare), front = Math.max(...f.front.map((p) => p[1])), rear = -Math.min(...f.rear.map((p) => p[1])); return { halfW: w + 0.02, halfL: Math.max(front, rear) + 0.02 }; };

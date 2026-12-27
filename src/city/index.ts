@@ -20,7 +20,7 @@ export async function createCity(engine: Engine, entry: CarEntry, paint: string,
   await step(0.34, 'Hanging the signs'); world.add(await createSigns(kit));
   await step(0.42, 'Filling the kerbs'); const fleet = createFleet(kit); world.add(createTraffic(kit, fleet));
   await step(0.5, 'Waking the neighbours'); const people = await createPeople(kit); world.add(people);
-  await step(0.58, 'Bringing the car round'); const car = await entry.build(kit); car.setPaint(paint); world.scene.add(car.root); world.probe.hide(car.root);
+  await step(0.58, 'Bringing the car round'); const car = await entry.build(kit); car.setPaint(paint); world.scene.add(car.root); world.probe.hide(car.root); world.probe.gain.value = 2.2;
   const lights = new Headlamps(world.scene, world.lamps, car, QUALITY[engine.quality].shadowSize);
   await step(0.64, 'Letting the light bounce'); world.scene.updateMatrixWorld(true);
   await world.bake(VOLUMES, GROUND, tiles(), (s) => tell(0.64 + s * 0.2, 'Letting the light bounce'));

@@ -33,7 +33,7 @@ function grow(seed: number, tall: number): Tree {
   const limb = (from: V3, d: THREE.Vector3, len: number, rad: number, level: number) => {
     const p: V3[] = [from], n = level === 0 ? 5 : level === 1 ? 4 : 3, cur = d.clone(); let q = new THREE.Vector3(...from);
     for (let i = 1; i <= n; i++) { cur.x += r.range(-0.16, 0.16) * (level ? 1.3 : 0.45); cur.z += r.range(-0.16, 0.16) * (level ? 1.3 : 0.45); cur.y += level ? 0.09 : 0.04; cur.normalize(); q = q.clone().addScaledVector(cur, len / n); p.push([q.x, q.y, q.z]); }
-    if (level < 3) wood.tube(p, (k) => rad * (1 - k * (level ? 0.62 : 0.42)) * (level === 0 && k < 0.1 ? 1.5 - k * 5 : 1), level === 0 ? 8 : level === 1 ? 5 : 3, false); // the thinnest twigs are drawn on the leaves
+    if (level < 3) wood.tube(level < 2 ? p : [p[0], p[1], p[3]], (k) => rad * (1 - k * (level ? 0.62 : 0.42)) * (level === 0 && k < 0.1 ? 1.5 - k * 5 : 1), level === 0 ? 8 : level === 1 ? 5 : 3, false); // the thinnest twigs are drawn on the leaves
     if (level >= 2) for (let i = 1; i <= n; i++) for (let k = 0; k < (level === 2 ? 2 : 3); k++) card([p[i][0] + r.range(-0.28, 0.28), p[i][1] + r.range(-0.2, 0.28), p[i][2] + r.range(-0.28, 0.28)], r.range(0.52, 0.8));
     if (level === 3) return;
     const kids = level === 0 ? 6 : level === 1 ? 4 : 3, turn = r.range(0, 6.28);
@@ -77,7 +77,7 @@ export class Trees {
           q.setFromEuler(new THREE.Euler(r.range(-1.3, 1.3), r.range(0, 6.28), r.range(-0.9, 0.9), 'YXZ')); a.set(1, 0, 0).applyQuaternion(q); b.set(0, 0, 1).applyQuaternion(q); up.crossVectors(b, a);
           const tile = r.int(0, 2), u0 = (tile % 2) / 2, v0 = Math.floor(tile / 2) / 2; c2.setHSL((hsl.h + r.range(-0.028, 0.034) + 1) % 1, Math.min(1, hsl.s * r.range(0.85, 1.1)), hsl.l * r.range(0.75, 1.15)); c.copy(c2).multiplyScalar(t.tone[j]);
           for (let e = 0; e < 4; e++) { const f = e % 2 ? 1 : -1, g = e > 1 ? 1 : -1, w = (i * 4 + e) * 3; P[w] = cx + (a.x * f + b.x * g) * s; P[w + 1] = cy + (a.y * f + b.y * g) * s; P[w + 2] = cz + (a.z * f + b.z * g) * s; O[w] = nx * 0.75 + a.x * f * 0.3; O[w + 1] = oy * 0.75 + a.y * f * 0.3; O[w + 2] = nz * 0.75 + a.z * f * 0.3; const h = (i * 4 + e) * 2; U[h] = u0 + (f > 0 ? 0.497 : 0.003); U[h + 1] = v0 + (g > 0 ? 0.497 : 0.003); const d = (i * 4 + e) * 4; T[d] = Math.min(255, c.r * 255); T[d + 1] = Math.min(255, c.g * 255); T[d + 2] = Math.min(255, c.b * 255); T[d + 3] = 255; }
-          I.set([i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3], i * 6);
+          I.set([i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3], (i % 2 ? Math.ceil(n / 2) + (i - 1) / 2 : i / 2) * 6); // every other twig comes first: from afar only those are drawn
         }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(O, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('tint', new THREE.BufferAttribute(T, 4, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();

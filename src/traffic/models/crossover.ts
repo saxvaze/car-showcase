@@ -45,7 +45,7 @@ export function crossover(lod: Lod) {
   c.seamB.push(c.onSide((x, y) => { const h = y - b.belt(x); return inside(0.05, x + 0.152, -1.2 + 0.18 * h - x, 0.33 - y, b.under(x, y) + 0.018, round(x, y)); }));
   c.seamA.push((x, y, z) => Math.max(inside(0.05, z - 0.69 + Math.max(0, y - 1.05) * 0.2, 0.715 - y, y - 1.475), x + 1.7)); c.seamB.push((x, y, z) => { const w = W(x, z); return Math.max(inside(0.02, 1.45 - x, y - 0.8, 1.0 - w), -1); }, (x, y) => inside(0.02, x + 1.45, y - 0.725));
 
-  c.raise(cageFor(CROSSOVER)); c.wells(); c.mirror(0.78, 1.1, { h: 0.15, w: 0.215 }); c.handle(0, 0.945); c.handle(-0.94, 0.985); c.plate(0.47, 1); c.plate(0.84, -1, -0.03); c.discs();
+  c.raise(cageFor(CROSSOVER)); c.wells(); c.skirt(0.305, 0.32, 0.4, 0.009); c.mirror(0.78, 1.1, { h: 0.15, w: 0.215 }); c.handle(0, 0.945); c.handle(-0.94, 0.985); c.plate(0.47, 1); c.plate(0.84, -1, -0.03); c.discs();
   c.wipers(0.93, [{ z: -0.42, to: 0.02, long: 0.62 }, { z: 0.28, to: 0.38, long: 0.45 }]);
   c.cabin({ floor: 0.36, dash: 0.72, hip: 0.68, rows: [-0.02, -0.92], back: -1.9, head: 1.48 });
 

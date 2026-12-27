@@ -5,9 +5,9 @@ import { Skin, cross, inside, join, mix3, plus, unit, type Cage, type Cut, type 
 
 export type Lod = 'near' | 'low';
 /** How closely the meshes follow the shape: 3 mm for a car beside you, 15 mm for one down the street. */
-export const FINE: Record<Lod, Fine> = { near: { off: 0.0022, bend: 0.42, min: 0.014, max: 0.42, line: 0.0012 }, low: { off: 0.012, bend: 0.8, min: 0.07, max: 0.8, line: 0.012 } };
+export const FINE: Record<Lod, Fine> = { near: { off: 0.0022, bend: 0.42, min: 0.014, max: 0.42, line: 0.0012, turn: 0.02 }, low: { off: 0.012, bend: 0.8, min: 0.07, max: 0.8, line: 0.012, turn: 0.2 } };
 
-export const THIN: Record<Lod, { off: number; tilt: number; gloss: number; line: number }> = { near: { off: 0.002, tilt: 0.1, gloss: 0.02, line: 0.001 }, low: { off: 0.014, tilt: 0.4, gloss: 0.22, line: 0.014 } };
+export const THIN: Record<Lod, { off: number; tilt: number; gloss: number; line: number }> = { near: { off: 0.002, tilt: 0.1, gloss: 0.016, line: 0.001 }, low: { off: 0.014, tilt: 0.4, gloss: 0.22, line: 0.014 } };
 
 /** What mirrors the street: a bend of one degree in it is seen. */
 const SHINY = new Set([M.Paint, M.Livery, M.Gloss, M.Glass, M.Tint, M.Chrome]);
@@ -137,7 +137,7 @@ export class Car {
     const room: Field = (x, y) => Math.max(o.floor + 0.02 - y, x - (o.dash + 0.32), o.back - x), glass = this.covers.filter((c) => !c.name.startsWith('lamp')).map((c) => c.f);
     const open: Field = (x, y, z) => { let v = 1; for (const f of glass) v = Math.min(v, f(x + (x > o.dash - 0.1 ? 0.02 : 0), y + (b.dSide(x, y, z) < -0.12 ? 0.04 : 0), b.dSide(x, y, z) > -0.12 ? z + 0.05 : z)); return v + 0.004; };
     const lo = o.floor - 0.1, cage: Cage = { x: [o.back - 0.15, o.back + 0.3, (o.back + o.dash) / 2, o.dash - 0.4, o.dash + 0.1, o.dash + 0.45], y: [lo, b.belt(0) - 0.05, b.belt(0) + 0.2, 2.6], z: [0, 0.5, form.wide[0][1] + 0.3], spine: [o.back + 0.35, o.dash - 0.35], at: b.belt(0) - 0.1, open: true };
-    const liner = new Skin(inner, cage, { off: 0.014, bend: 0.9, min: 0.06, max: 0.6, line: 0.012 }, [open]); liner.cut({ name: 'room', f: room }); liner.cut({ name: 'open', f: open, of: ['room'] }); liner.thin({ off: 0.016, tilt: 0.5, gloss: 0.5, line: 0.012, shiny: () => false, marks: [] });
+    const liner = new Skin(inner, cage, { off: 0.014, bend: 0.9, min: 0.06, max: 0.6, line: 0.012, turn: 0.5 }, [open]); liner.cut({ name: 'room', f: room }); liner.cut({ name: 'open', f: open, of: ['room'] }); liner.thin({ off: 0.016, tilt: 0.5, gloss: 0.5, line: 0.012, shiny: () => false, marks: [] });
     s.skin(liner, { skin: null, room: { m: M.Liner, flip: true, tag: t }, open: null }, () => ({}), false);
     const W = b.side(0, b.belt(0) - 0.15) - 0.07; m.box(M.Cabin, [(o.back + o.dash + 0.3) / 2, o.floor, 0], [o.dash - o.back + 0.26, 0.03, W * 2], 0.005, { faces: 'Y', tag: { ao: 0.3 } });
     // Dash with a hood over the dials, and a tall screen in the middle.
@@ -155,7 +155,14 @@ export class Car {
     };
     o.rows.forEach((x, i) => { if (i + 1 === (o.bench ?? 2)) seat(x, 0, W * 1.72, 2); else for (const z of [-0.37, 0.37]) seat(x, z, 0.5, 1); });
     m.box(M.Cabin, [o.dash - 0.33, o.head, 0], [0.02, 0.065, 0.25], 0.012, { tag: t });
-    if (o.bulk) m.box(M.Liner, [o.back + 0.02, (o.floor + b.rail(o.back)) / 2, 0], [0.03, b.rail(o.back) - o.floor, W * 2], 0.01, { tag: t });
+    if (o.bulk) m.loft(Array.from({ length: 7 }, (_, i) => { const y = lerp(o.floor, b.rail(o.back) - 0.09, i / 6), w = b.side(o.back, y) - (i > 5 ? 0.16 : 0.07); return [-1, 1].map((k): V3 => [o.back + 0.02, y, k * w]); }), M.Liner, { out: () => [1, 0, 0], tag: t });
+  }
+
+  /** A satin line along the lower edge, round the nose and round the tail: at night it is what tells a dark car from the road. */
+  skirt(sill: number, nose: number, tail: number, out = 0.004) {
+    if (!this.near) return; const { form: f, b, side: s } = this, a = f.axle - f.arch - 0.07, wide = b.side(0, 0.6) * 0.86;
+    if (sill) s.tube(M.Steel, Array.from({ length: 9 }, (_, i) => { const q = b.onSide(lerp(a, -a, i / 8), sill); return plus(q.p, q.n, out); }), 0.0055, 5);
+    for (const [y, rear] of [[nose, false], [tail, true]] as const) if (y) s.tube(M.Steel, this.along(0, wide, () => y, -out, 9, rear), 0.0055, 5, { cap: false });
   }
 
   /** Simple wheels for a car seen from afar. */

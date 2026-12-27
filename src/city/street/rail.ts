@@ -9,7 +9,7 @@ import type { Pieces } from './props';
 import { Heap, type Sculpt, sculpt, shade, skin } from './sculpt';
 
 /** The elevated railway over West Avenue: old riveted steel, painted green so often that the edges have gone soft. */
-const PAINT = skin('#26352e', 0.44, 0.35), DARK = shade(PAINT, 0.65), RAIL = skin('#8d8f90', 0.22, 0.95), TIE = skin('#2b211a', 0.8), RUST = skin('#4a2c1d', 0.7, 0.3), STONE = skin('#6b665e', 0.85), WINDOW = { c: [1, 1, 1] as const, r: 0.1, m: 0, g: 1.5 };
+const PAINT = skin('#3a4d43', 0.42, 0.25), DARK = shade(PAINT, 0.65), RAIL = skin('#8d8f90', 0.22, 0.95), TIE = skin('#2b211a', 0.8), RUST = skin('#4a2c1d', 0.7, 0.3), STONE = skin('#6b665e', 0.85), WINDOW = { c: [1, 1, 1] as const, r: 0.1, m: 0, g: 1.5 };
 
 /** A row of rivet heads along a line, four small faces each. `out` is where they point. */
 function rivets(s: Sculpt, from: readonly [number, number, number], to: readonly [number, number, number], out: readonly [number, number, number], step = 0.3) {
@@ -90,6 +90,9 @@ export interface Rail { object: THREE.Object3D; update: (f: Frame, state: { z: n
 export function createRail(kit: Kit, pieces: Pieces, material: THREE.Material, prints: Prints, halo: Halo[], bounce: Bounce[]): Rail {
   const x = EL.x, legs = leg(), beam = cross(), cache = new Map<string, ReturnType<typeof bay>>(), rows = [EL_ENDS[0], ...LEG_ROWS, EL_ENDS[1]], both = (s: ReturnType<typeof leg>, px: number, pz: number) => { pieces.put(s.steel, px, 0, pz); pieces.put(s.rivets, px, 0, pz, 0, { fine: true }); };
   for (const z of LEG_ROWS) { both(beam, x, z); for (const k of [-1, 1]) both(legs, x + k * EL.legs, z); }
+  // A caged bulb on every other leg, so that the iron overhead is iron and not just darkness.
+  const bulb = sculpt((s) => s.use(PAINT).tube([[0, 0.3, 0], [0.24, 0.34, 0], [0.34, 0.22, 0]], 0.018, 5).at(0.34, 0, 0, (q) => q.lathe([[0.15, 0.06], [0.05, 0.16], [0, 0.22]], 9).use(skin('#ffd39a', 0.4, 0, 10)).ball(0.06, 0.05, 8)));
+  LEG_ROWS.forEach((z, i) => { const k = i % 2 ? 1 : -1, at = [x + k * (EL.legs - 0.62), 5.05, z] as const; pieces.put(bulb, x + k * (EL.legs - 0.22), 5, z, k > 0 ? Math.PI : 0); kit.lamps.add({ at: [at[0], at[1], at[2]], color: '#ffc27c', power: 95, reach: 15 }); halo.push({ x: at[0], y: at[1], z, size: 1.1, color: new THREE.Color('#ffb060').multiplyScalar(0.45) }); });
   for (let i = 0; i < rows.length - 1; i++) {
     const a = rows[i], len = rows[i + 1] - a, open = a + len / 2 > STATION.from && a + len / 2 < STATION.to, key = len.toFixed(2) + open; let b = cache.get(key); if (!b) cache.set(key, (b = bay(len, open))); both(b, x, a);
     // Half of the deck is air; what bounces is the steel between.

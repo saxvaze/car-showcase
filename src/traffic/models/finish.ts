@@ -4,14 +4,14 @@ import { bakeTexture, hash1, hash2, type N } from '../../core/bake';
 import { ART, artSheet, letterSheet, SHEET } from './letters';
 import { M } from './model';
 // three's node types fight more than they help, so shader code is untyped on purpose.
-const { Fn, abs, attribute, cameraViewMatrix, cos, float, floor, fract, int, length, Loop, mix, mod, mrt, normalLocal, normalGeometry, positionGeometry, positionLocal, positionPrevious, positionView, select, sin, storage, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4, vertexIndex } = TSL as any;
+const { Fn, abs, attribute, cameraViewMatrix, cos, float, floor, fract, int, length, Loop, mix, mod, mrt, normalLocal, normalGeometry, positionGeometry, positionLocal, positionPrevious, positionView, select, sin, storage, step, texture, uniformArray, uv, varying, vec2, vec3, vec4, vertexIndex } = TSL as any;
 
 /** Works both ways round, which the shader language does not promise for its own. */
 const smoothstep = (a: N, b: N, x: N) => { const t = float(x).sub(a).div(float(b).sub(a)).clamp(0, 1).toVar(); return t.mul(t).mul(float(3).sub(t.mul(2))); };
 
 /** Colour, roughness, metal, clear coat of every material. The picture parts are finished in the shader. */
 const TABLE: [M, string, number, number, number][] = [
-  [M.Paint, '#ffffff', 0.4, 0, 1], [M.Trim, '#1b1c1e', 0.56, 0, 0], [M.Gloss, '#08090a', 0.09, 0, 0], [M.Chrome, '#d9dbdf', 0.14, 1, 0], [M.Rubber, '#18181a', 0.72, 0, 0], [M.Under, '#101012', 0.92, 0, 0],
+  [M.Paint, '#ffffff', 0.4, 0, 1], [M.Trim, '#1f2023', 0.4, 0, 0.22], [M.Gloss, '#08090a', 0.09, 0, 0], [M.Chrome, '#d9dbdf', 0.14, 1, 0], [M.Rubber, '#18181a', 0.72, 0, 0], [M.Under, '#101012', 0.92, 0, 0],
   [M.Cabin, '#1c1b1d', 0.62, 0, 0], [M.Seat, '#2b2826', 0.55, 0, 0], [M.Liner, '#26272a', 0.95, 0, 0], [M.Pocket, '#16171a', 0.24, 0.35, 0], [M.Mirror, '#cfd4da', 0.03, 1, 0],
   [M.Day, '#d5d9de', 0.28, 0, 0], [M.Beam, '#8d9299', 0.05, 0.3, 0], [M.Tail, '#7a1013', 0.2, 0, 0], [M.Stop, '#8a1216', 0.2, 0, 0], [M.Turn, '#b98a4c', 0.2, 0, 0], [M.White, '#c9ccd0', 0.16, 0, 0], [M.Red, '#3d0508', 0.2, 0, 0],
   [M.Plate, '#e6e2d4', 0.42, 0, 0], [M.Grille, '#0e0f10', 0.3, 0, 0], [M.Disc, '#8d8f92', 0.36, 1, 0], [M.Caliper, '#3a3c40', 0.5, 0.4, 0], [M.Rim, '#a9adb3', 0.26, 1, 0], [M.Sign, '#e9e6dc', 0.35, 0, 0], [M.Dark, '#050506', 0.95, 0, 0],
@@ -36,7 +36,7 @@ export function bakeBeads(renderer: THREE.WebGPURenderer): THREE.Texture {
   return bakeTexture(renderer, 1024, vec4(dx.negate().mul(0.35).clamp(-1, 1).mul(0.5).add(0.5), dy.negate().mul(0.35).clamp(-1, 1).mul(0.5).add(0.5), smoothstep(0, 0.002, high(at)), grime));
 }
 
-export interface Finishes { near: THREE.Material; glass: THREE.Material; low: THREE.Material; wheel: THREE.Material; blob: THREE.Material; time: N }
+export interface Finishes { near: THREE.Material; glass: THREE.Material; low: THREE.Material; wheel: THREE.Material; blob: THREE.Material }
 
 /** Moves a point of a car to where the car stands: x, z, cosine and sine of its yaw. */
 const stand = (p: N, at: N) => vec3(p.x.mul(at.z).add(p.z.mul(at.w)).add(at.x), p.y, p.z.mul(at.z).sub(p.x.mul(at.w)).add(at.y));
@@ -47,7 +47,7 @@ const along = (d: N, n: N) => { const sx = positionView.dFdx(), sy = positionVie
 export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.StorageBufferAttribute; b: THREE.StorageBufferAttribute; cap: number }): Finishes {
   const rows = new Array(M.Count * 2).fill(0).map(() => new THREE.Vector4(0, 0, 0, 1)), col = new THREE.Color();
   for (const [m, c, r, metal, coat] of TABLE) { col.set(c); rows[m * 2].set(col.r, col.g, col.b, r); rows[m * 2 + 1].set(metal, coat, 0, 0); }
-  const table = uniformArray(rows, 'vec4'), beads = bakeBeads(renderer), letters = letterSheet(), art = artSheet(), time = uniform(0);
+  const table = uniformArray(rows, 'vec4'), beads = bakeBeads(renderer), letters = letterSheet(), art = artSheet();
   const is = (part: N, ...m: M[]) => m.map((k) => part.equal(k)).reduce((a: N, b: N) => a.or(b)), pick = (cond: N, a: N, b: N) => select(cond, a, b);
 
   /** One letter from the sheet. `i` is its number, `at` 0..1 in its cell. */
@@ -94,7 +94,8 @@ export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.Storage
     const spot = pick(van, box(ART.van, 2), box(ART.cab, 0)), drawn = texture(art, spot.xy).level(foot.mul(620).max(1).log2()).toVar(), cover = drawn.a.mul(spot.z).mul(pick(is(part, M.Livery), float(1), float(0))).toVar();
 
     let color: N = pick(painted, mix(s.paint.rgb, drawn.rgb, cover), one.rgb);
-    color = pick(plateK, s.fine ? mix(picture.rgb, vec3(0.012, 0.028, 0.09), ink) : vec3(0.42, 0.4, 0.34), color); color = pick(signK, mix(vec3(0.8, 0.78, 0.7), vec3(0.01), ink), color); color = pick(isG, mix(vec3(0.0015), pick(gk.greaterThan(1.5), vec3(0.32), vec3(0.012)), web), color);
+    color = pick(plateK, s.fine ? mix(picture.rgb, vec3(0.012, 0.028, 0.09), ink) : vec3(0.3, 0.29, 0.25), color); color = pick(signK, mix(vec3(0.8, 0.78, 0.7), vec3(0.01), ink), color); color = pick(isG, mix(vec3(0.0015), pick(gk.greaterThan(1.5), vec3(0.32), vec3(0.012)), web), color);
+    if (!s.fine) color = color.mul(pick(is(part, M.Day, M.Beam, M.Tail), float(0.3), float(1)));
     color = mix(color, vec3(0.055, 0.048, 0.04), dirt.mul(pick(is(part, M.Paint, M.Livery, M.Trim, M.Chrome), float(0.6), float(0)))); color = mix(color, pick(more.w.greaterThan(1.5), vec3(0.62), vec3(0.008)), strip); color = color.mul(gap.mul(0.94).oneMinus()).toVar();
     const metalPaint = s.paint.a.mul(cover.oneMinus()), metal = mix(pick(painted, metalPaint, pick(isG, pick(gk.greaterThan(1.5), web, float(0)), two.x)), pick(more.w.greaterThan(1.5), float(1), float(0)), strip).mul(gap.oneMinus()).mul(dirt.mul(0.5).oneMinus());
     const rough = mix(one.w, float(0.16), strip).max(gap.mul(0.9)).add(dirt.mul(pick(painted, float(0.25), float(0.1)))), coat = pick(painted, float(1), two.y).mul(gap.oneMinus()).mul(strip.oneMinus()).mul(dirt.mul(0.55).oneMinus());
@@ -108,8 +109,10 @@ export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.Storage
 
     // Lamps. `misc.x` headlamps on, `misc.y` roof sign, `lamp` tail, brake, left, right.
     const flash = pick(more.w.lessThan(-0.5).or(more.w.greaterThan(0.5)), pick(left, lamp.z, lamp.w), float(0)), hot = (c: string, k: number) => { const q = new THREE.Color(c).multiplyScalar(k); return vec3(q.r, q.g, q.b); };
+    // From afar a lamp is one patch: as bright as the near one is on the whole, and hotter the fewer pixels it has left.
+    const small = s.fine ? float(1) : smoothstep(0.02, 0.07, foot).mul(2.2).add(0.42);
     let glow: N = vec3(0); const add = (k: M, v: N) => { glow = pick(is(part, k), v, glow); };
-    add(M.Day, hot('#e8f0ff', 7).mul(misc.x)); add(M.Beam, hot('#f3f6ff', 17).mul(misc.x).mul(more.w.lessThan(0.5).select(1, 0.12))); add(M.Tail, hot('#ff1410', 2.1).mul(lamp.x).add(hot('#ff1410', 2.6).mul(lamp.y))); add(M.Stop, hot('#ff1a12', 0.22).mul(lamp.x).add(hot('#ff1a12', 7.5).mul(lamp.y)));
+    add(M.Day, hot('#e8f0ff', 7).mul(misc.x).mul(small)); add(M.Beam, hot('#f3f6ff', 17).mul(misc.x).mul(s.fine ? 1 : 0.5).mul(more.w.lessThan(0.5).select(1, 0.12))); add(M.Tail, hot('#ff1410', 2.1).mul(lamp.x).add(hot('#ff1410', 2.6).mul(lamp.y)).mul(small)); add(M.Stop, hot('#ff1a12', 0.22).mul(lamp.x).add(hot('#ff1a12', 7.5).mul(lamp.y)));
     add(M.Turn, hot('#ff8a1a', 7).mul(flash)); add(M.Red, hot('#ff120c', 0.12).mul(lamp.x).add(hot('#ff120c', 0.5).mul(lamp.y))); add(M.Plate, color.mul(0.3).mul(lamp.x)); add(M.Sign, mix(hot('#ffe9bd', 1.15), hot('#ffe9bd', 0.015), ink).mul(misc.y));
     m.emissiveNode = glow;
   }
@@ -161,5 +164,5 @@ export function finishes(renderer: THREE.WebGPURenderer, low: { a: THREE.Storage
     blob.positionNode = Fn((_: N, builder: N) => { const p = stand(here, inst.at); if (builder.needsPreviousData()) positionPrevious.assign(p); normalLocal.assign(vec3(0, 1, 0)); return p; })();
     const d = q.abs().sub(hs.sub(vec2(0.22, 0.3))), out = length(d.max(0)).add(d.x.max(d.y).min(0)); blob.opacityNode = smoothstep(0.42, -0.35, out).pow(1.4).mul(0.86); void abs; void positionLocal; void mrt;
   }
-  return { near, glass, low: far, wheel, blob, time };
+  return { near, glass, low: far, wheel, blob };
 }

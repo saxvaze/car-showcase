@@ -6,7 +6,7 @@ import type { Halo } from './air';
 import { bench, oldLamp, SKINS } from './furniture';
 import type { Prints } from './prints';
 import type { Pieces } from './props';
-import { curve, sculpt, shade, skin, type V3 } from './sculpt';
+import { curve, type Sculpt, sculpt, shade, skin, type V3 } from './sculpt';
 import type { Trees } from './trees';
 
 /** The Square: a broad flight of red glass steps that looks south down the avenues, trees in stone tubs, a kiosk that never closes. */
@@ -14,13 +14,15 @@ const K = PLAZA.kerb, CX = (K.x0 + K.x1) / 2;
 export const STEPS = { x: CX, front: 56, back: 38, width: 23, rows: 18, rise: 0.27 };
 const { IRON, STEEL, WOOD, BLACK } = SKINS, STONE = skin('#7d776e', 0.55), RED = (g: number) => skin('#ff1512', 0.12, 0, g);
 
+/** A sheet of red glass whose own light fades from the first two corners to the last two. */
+function pane(s: Sculpt, [a, b, c, d]: V3[], from: number, to: number) { s.use({ c: [1, 0.012, 0.008], r: 0.08, m: 0, g: from }).quad(a, b, c, d); const n = s.srf.length; for (const k of [n - 6, n - 2]) s.srf[k] = Math.sqrt(to / 24); }
 const steps = (at: Prints['at']) => sculpt((s) => {
   const { rows, rise, width } = STEPS, run = (STEPS.front - STEPS.back) / rows, high = rows * rise;
   for (let i = 0; i < rows; i++) {
     const y = (i + 1) * rise, z = -(i + 0.5) * run, w = width - i * 0.32, dim = 1 - (i / rows) * 0.35;
     // Panes with thin steel between them, brightest at the nosing where the lamps sit.
-    const n = 9; for (let k = 0; k < n; k++) { const x = ((k + 0.5) / n - 0.5) * w, g = dim * (0.78 + 0.22 * Math.sin(k * 2.3 + i * 1.7)); s.use(RED(0.85 * g)).box(w / n - 0.03, 0.05, run - 0.1, x, y - 0.025, z - 0.04, 0.008).use(RED(1.7 * g)).box(w / n - 0.03, rise - 0.05, 0.03, x, y - rise / 2 - 0.02, z + run / 2 - 0.02, 0.006); }
-    s.use(RED(3.6 * dim)).box(w, 0.022, 0.05, 0, y + 0.002, z + run / 2 - 0.02, 0.006).use(shade(IRON, 0.8)).box(w + 0.1, rise * 0.9, run, 0, y - rise * 0.55 - 0.03, z - 0.03, 0);
+    const n = 9; for (let k = 0; k < n; k++) { const x = ((k + 0.5) / n - 0.5) * w, g = dim * (0.78 + 0.22 * Math.sin(k * 2.3 + i * 1.7)), h = w / n / 2 - 0.018, z0 = z - run / 2, z1 = z + run / 2 - 0.02; pane(s, [[x - h, y, z1], [x + h, y, z1], [x - h, y, z0], [x + h, y, z0]], 0.5 * g, 0.05 * g); pane(s, [[x - h, y - rise, z1], [x + h, y - rise, z1], [x - h, y - 0.03, z1], [x + h, y - 0.03, z1]], 0.1 * g, 1.7 * g); }
+    s.use(RED(4 * dim)).box(w, 0.016, 0.03, 0, y - 0.006, z + run / 2 - 0.02, 0).use(shade(IRON, 0.8)).box(w + 0.1, rise * 0.9, run, 0, y - rise * 0.55 - 0.03, z - 0.03, 0);
   }
   for (const k of [-1, 1]) { const p = (t: number, y: number): V3 => [k * (width / 2 + 0.12 - (t * rows * 0.32) / 2), t * high + y, -t * (STEPS.front - STEPS.back)]; s.use(STEEL).tube([p(0, 1.0), p(1, 1.05)], 0.032, 7).tube([p(0, 0.1), p(1, 0.1)], 0.05, 6); for (let i = 0; i <= 9; i++) { const t = i / 9; s.tube([p(t, 0), p(t, 1.02)], 0.02, 6); } }
   // Behind and under them: the counters where tonight's seats are sold.

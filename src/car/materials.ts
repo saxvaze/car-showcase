@@ -10,7 +10,7 @@ const { Fn, attribute, clearcoatNormalView, float, floor, fract, faceDirection, 
 interface Recipe extends Paint { /** Looking straight at it, and along it. */ face: string; edge: string; flake: string; metal: number; rough: number }
 /** Metallic colours: the light passes through more lacquer at a flat angle, so the edges run deeper. */
 export const RECIPES: Recipe[] = [
-  { id: 'ruby', name: 'Ruby Metallic', swatch: '#8f0c1a', face: '#b4041a', edge: '#3c010a', flake: '#ff5a50', metal: 0.88, rough: 0.235 },
+  { id: 'ruby', name: 'Ruby Metallic', swatch: '#8f0c1a', face: '#c4041a', edge: '#5e020e', flake: '#ff5a50', metal: 0.6, rough: 0.235 },
   { id: 'black', name: 'Ebony', swatch: '#0b0b0d', face: '#0b0b0d', edge: '#050506', flake: '#8b93a3', metal: 0.4, rough: 0.26 },
   { id: 'champagne', name: 'Champagne', swatch: '#b59a6c', face: '#c9ab78', edge: '#6e5330', flake: '#ffe9c2', metal: 0.92, rough: 0.26 },
   { id: 'midnight', name: 'Midnight Blue', swatch: '#10264f', face: '#123a86', edge: '#030a20', flake: '#7fb4ff', metal: 0.88, rough: 0.235 },

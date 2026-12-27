@@ -7,7 +7,7 @@ import { LAYER, type Kit } from '../../core/types';
 import { BLOCKS, BOUNDS, PLAZA, WATER_X } from '../plan';
 import { CELL, EDGES, onPavement, paveY, RAMPS, ring, THINGS } from './layout';
 import { LIE, type GroundMaps } from './tar';
-const { Fn, abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, float, floor, fract, int, ivec2, length, max, min, mix, positionWorld, property, round, sign, sin, smoothstep, step, texture, textureLoad, time, vec2, vec3, vec4 } = TSL as any;
+const { Fn, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, float, floor, fract, int, ivec2, length, max, min, mix, positionWorld, property, round, sign, sin, smoothstep, step, texture, textureLoad, time, vec2, vec3, vec4 } = TSL as any;
 
 /** Coverage of a painted stripe: its middle is at 0. Thin lines far away fade instead of flickering. */
 const bar = (c: N, half: number, w: N): N => clamp(float(half).sub(abs(c)).div(w).add(0.5), 0, 1).mul(min(float(1), float(half * 2).div(w)));
@@ -16,11 +16,14 @@ const between = (c: N, a: number, b: number, w: N): N => bar(c.sub((a + b) / 2),
 /** Results one shader step hands to the others: the colour step works everything out, the rest only read. */
 const share = (name: string) => ({ normal: property('vec3', name + 'N'), rough: property('float', name + 'R'), metal: property('float', name + 'M'), wet: property('float', name + 'W'), mirror: property('float', name + 'S'), glow: property('vec3', name + 'G') });
 
+/** Water weakens a reflection the steeper one looks at it. On a film over black stones the eye makes up for that, so close to the camera we give some of it back. */
+const steep = (): N => mix(float(1), float(3.4), smoothstep(0.08, 0.5, cameraPosition.sub(positionWorld).normalize().y));
+
 function wetMaterial(kit: Kit, s: ReturnType<typeof share>, color: N): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial() as N; m.colorNode = color; m.roughnessNode = s.rough; m.metalnessNode = s.metal;
   m.normalNode = cameraViewMatrix.mul(vec4(s.normal, 0)).xyz.normalize();
   // The picture of the street is the only thing mirrored here: the still surroundings would light it twice.
-  m.envNode = vec3(0); m.emissiveNode = kit.mirror.at(s.mirror, s.normal).mul(s.wet).add(s.glow);
+  m.envNode = vec3(0); m.emissiveNode = kit.mirror.at(s.mirror, s.normal).mul(s.wet).mul(steep()).add(s.glow);
   return m;
 }
 
@@ -61,29 +64,29 @@ function roadMaterial(kit: Kit, g: GroundMaps) {
       .add(between(aX, 14.9, 15.34, w.x).mul(between(aZ, 0.3, 4, w.y)).mul(step(side, 0)))
       .add(bar(fract(Z.div(1.08)).sub(0.5).mul(1.08), 0.27, w.y).mul(between(aX, 11, 14.2, w.x)).mul(step(aZ, 7.3))).clamp(0, 1).toVar();
     // Tyres rub the paint off the tops of the stones first.
-    const rub = worn.y.mul(0.62).add(near.z.oneMinus().mul(0.26)).add(worn2.x.mul(0.34)).sub(tracks.mul(0.13)).toVar(), kept = smoothstep(0.40, 0.56, rub).mul(0.9).toVar();
+    const chips = texture(g.wear, turned.div(2.7).add(0.13)).y, rub = chips.mul(0.42).add(near.z.oneMinus().mul(0.34)).add(worn2.x.mul(0.3)).add(0.1).sub(tracks.mul(0.2)).toVar(), kept = smoothstep(0.38, 0.56, rub).mul(0.9).toVar();
     const mPaint = mark.cover.mul(mark.paint).toVar(), iron = mark.cover.mul(mark.paint.oneMinus()).toVar(), paint = max(max(yellow, white).mul(iron.oneMinus()), mPaint).mul(kept).toVar(), ink = mix(mix(vec3(0.44, 0.43, 0.40), vec3(0.50, 0.27, 0.035), step(white, yellow)), mark.tint, step(0.01, mPaint)).mul(worn.w.mul(0.5).add(0.72));
 
     // ---- water: it lies in the dips, along the kerb and in the tracks ----
-    const gutter = smoothstep(1.5, 0.1, kerb), stand = smoothstep(0.5, 0, iron), deep = lie.x.mul(0.86).add(gutter.mul(0.30)).add(tracks.mul(0.09)).add(worn.x.sub(0.5).mul(0.42)).add(worn2.x.sub(0.5).mul(0.2)).sub(near.z.mul(0.07)).toVar();
-    const pool = smoothstep(0.725, 0.785, deep).mul(mix(float(0.25), float(1), stand)).toVar(), film = smoothstep(0.42, 0.72, deep).toVar(), damp = smoothstep(0.1, 0.62, deep.add(lie.z.oneMinus().mul(0.36)).sub(0.12)).toVar();
+    const gutter = smoothstep(2.1, 0.1, kerb), stand = smoothstep(0.5, 0, iron), crown = aX.sub(3.6).abs().div(0.7).pow(2).negate().exp().mul(inAv), deep = lie.x.mul(0.86).add(gutter.mul(0.32)).add(tracks.mul(0.17)).sub(crown.mul(0.07)).add(worn.x.sub(0.5).mul(0.36)).add(worn2.x.sub(0.5).mul(0.3)).sub(near.z.mul(0.06)).add(0.05).toVar();
+    const pool = smoothstep(0.62, 0.78, deep).mul(mix(float(0.25), float(1), stand)).toVar(), film = smoothstep(0.2, 0.52, deep).toVar(), damp = smoothstep(0.02, 0.36, deep.add(lie.z.oneMinus().mul(0.3)).sub(0.08)).toVar();
 
     // ---- the tarmac itself ----
     const crack = worn.z.mul(smoothstep(0.45, 0.62, lie.w)).toVar(), seam = bar(aX.sub(3.63).add(worn2.x.sub(0.5).mul(0.12)), 0.011, w.x).mul(inAv).mul(smoothstep(0.35, 0.55, lie.w)).toVar();
-    const stones = mix(near.w, second.w, 0.4), grey = mix(float(0.030), float(0.066), lie.y).mul(stones.mul(0.85).add(0.55)).mul(near.z.mul(0.55).add(0.62)).mul(tracks.mul(0.14).add(1)).mul(worn.w.mul(0.5).add(0.75)).toVar();
-    const base = mix(vec3(1.03, 1, 0.95).mul(grey), vec3(0.012), max(crack, seam).mul(0.85)).toVar();
+    const stones = mix(near.w, second.w, 0.4), grey = mix(float(0.034), float(0.070), lie.y).mul(stones.mul(0.85).add(0.55)).mul(near.z.mul(0.55).add(0.62)).mul(tracks.mul(0.14).add(1)).mul(worn.w.mul(0.5).add(0.75)).toVar();
+    const base = mix(vec3(0.95, 1, 1.07).mul(grey), vec3(0.012), max(crack, seam).mul(0.85)).toVar();
     base.assign(mix(base, mark.tint.mul(mark.tone.mul(mark.tone)).mul(0.85), iron));
     // Water fills the gaps between the stones, so the light goes in and does not come out: wet is dark.
-    base.mulAssign(mix(float(1), float(0.46), max(film, damp.mul(0.55)))); base.assign(mix(base, ink, paint)); base.mulAssign(mix(float(1), float(0.38), pool)); base.mulAssign(mix(float(0.55), float(1), smoothstep(0, 0.35, kerb)));
+    base.mulAssign(mix(float(1), float(0.5), max(film, damp.mul(0.5)))); base.assign(mix(base, ink, paint)); base.mulAssign(mix(float(1), float(0.6), pool)); base.mulAssign(mix(float(0.55), float(1), smoothstep(0, 0.35, kerb)));
 
-    const bump = near.xy.mul(2).sub(1).add(second.xy.mul(2).sub(1).mul(0.55)).mul(mix(float(0.75), float(0.4), film)).mul(iron.mul(0.75).oneMinus()).add(mark.tilt.mul(0.9).mul(iron)).mul(pool.oneMinus()).mul(paint.mul(0.45).oneMinus()).toVar();
+    const bump = near.xy.mul(2).sub(1).add(second.xy.mul(2).sub(1).mul(0.55)).mul(mix(float(0.7), float(0.24), film)).mul(iron.mul(0.75).oneMinus()).add(mark.tilt.mul(0.9).mul(iron)).mul(pool.oneMinus()).mul(paint.mul(0.45).oneMinus()).toVar();
     // The faintest shiver, so that a pool is water and not glass.
     const t = time.mul(0.6), swell = vec2(sin(P.x.mul(7.1).add(P.y.mul(3.7)).add(t)), cos(P.y.mul(6.3).sub(P.x.mul(4.4)).sub(t.mul(1.2)))).mul(0.0022).add(worn2.w.sub(0.5).mul(0.006));
     s.normal.assign(vec3(bump.x.add(swell.x.mul(pool)), 1, bump.y.add(swell.y.mul(pool))).normalize());
-    const dry = mix(float(0.86), float(0.7), tracks), wet = mix(dry, float(0.52), damp).toVar(); wet.assign(mix(wet, float(0.30), film)); wet.assign(mix(wet, mix(mark.rough, mark.rough.mul(0.62), film), iron)); wet.assign(mix(wet, wet.mul(0.86), paint)); wet.assign(mix(wet, float(0.24), max(crack, seam).mul(0.7)));
+    const dry = mix(float(0.86), float(0.7), tracks), wet = mix(dry, float(0.46), damp).toVar(); wet.assign(mix(wet, float(0.25), film)); wet.assign(mix(wet, mix(mark.rough, mark.rough.mul(0.62), film), iron)); wet.assign(mix(wet, wet.mul(0.86), paint)); wet.assign(mix(wet, float(0.24), max(crack, seam).mul(0.7)));
     s.rough.assign(mix(wet, float(0.11), pool)); s.metal.assign(mark.metal.mul(iron).mul(pool.oneMinus()));
     // How much of the street is mirrored: a little on dry stones, nearly all of it in a pool.
-    s.mirror.assign(mix(mix(mix(float(0.5), float(0.40), damp), float(0.27), film), float(0.02), pool)); s.wet.assign(mix(mix(mix(float(0.16), float(0.46), damp), float(0.92), film), float(1.05), pool).mul(mix(float(1), float(1.5), mark.metal.mul(iron))));
+    s.mirror.assign(mix(mix(mix(float(0.46), float(0.34), damp), float(0.2), film), float(0.02), pool)); s.wet.assign(mix(mix(mix(float(0.22), float(0.85), damp), float(1.4), film), float(1.1), pool).mul(mix(float(1), float(1.5), mark.metal.mul(iron))));
     s.glow.assign(vec3(0));
     return vec4(base, 1);
   })());
@@ -113,12 +116,12 @@ function paveMaterial(kit: Kit, g: GroundMaps, kind: 'flags' | 'fine' | 'hex') {
     const base = mix(vec3(1.03, 1, 0.94), vec3(0.94, 0.98, 1.05), h2.y).mul(tone).mul(dirt.mul(0.75).add(0.5)).toVar(); base.mulAssign(smoothstep(0, kind === 'flags' ? 0.09 : 0.03, gap).mul(0.22).add(0.78)); base.assign(mix(base, vec3(0.014), joint.mul(0.8))); base.mulAssign(gum.mul(0.72).oneMinus()); base.mulAssign(split.mul(0.6).oneMinus());
 
     // Wet near the kerb and in the hollows, drying in patches further in; every flag holds the water differently.
-    const deep = lie.x.mul(0.6).add(lie.z.oneMinus().mul(0.42)).add(wide.x.sub(0.5).mul(0.5)).add(h.y.sub(0.5).mul(kind === 'hex' ? 0.08 : 0.2)).add(smoothstep(1.6, 0, behind).mul(0.1)).sub(joint.mul(0.1)).toVar(), pool = smoothstep(0.8, 0.86, deep).mul(kind === 'hex' ? 0.6 : 0.9).toVar(), film = smoothstep(0.36, 0.74, deep).toVar();
+    const deep = lie.x.mul(0.6).add(lie.z.oneMinus().mul(0.42)).add(wide.x.sub(0.5).mul(0.5)).add(h.y.sub(0.5).mul(kind === 'hex' ? 0.08 : 0.2)).add(smoothstep(1.6, 0, behind).mul(0.1)).sub(joint.mul(0.1)).toVar(), pool = smoothstep(0.71, 0.84, deep).mul(kind === 'hex' ? 0.6 : 0.9).toVar(), film = smoothstep(0.22, 0.6, deep).toVar();
     base.mulAssign(mix(float(1), float(0.56), film)); base.mulAssign(mix(float(1), float(0.5), pool));
     const tilt = vec2(h.x, h2.x).sub(0.5).mul(kind === 'hex' ? 0.03 : kind === 'fine' ? 0.007 : 0.016), fineBump = slab.xy.mul(2).sub(1).mul(kind === 'fine' ? 0.18 : 0.5).mul(film.mul(0.45).oneMinus());
     const n2 = tilt.add(fineBump).mul(pool.mul(0.94).oneMinus()); s.normal.assign(vec3(n2.x, 1, n2.y).normalize());
-    s.rough.assign(mix(mix(float(kind === 'fine' ? 0.5 : 0.88), float(kind === 'fine' ? 0.22 : 0.4), film), float(0.12), pool)); s.metal.assign(0);
-    s.mirror.assign(mix(mix(float(0.48), float(kind === 'fine' ? 0.2 : 0.34), film), float(0.05), pool)); s.wet.assign(mix(mix(float(kind === 'fine' ? 0.4 : 0.1), float(kind === 'fine' ? 1 : 0.66), film), float(1), pool).mul(joint.mul(0.8).oneMinus()));
+    s.rough.assign(mix(mix(float(kind === 'fine' ? 0.5 : 0.88), float(kind === 'fine' ? 0.22 : 0.34), film), float(0.12), pool)); s.metal.assign(0);
+    s.mirror.assign(mix(mix(float(0.44), float(kind === 'fine' ? 0.2 : 0.27), film), float(0.05), pool)); s.wet.assign(mix(mix(float(kind === 'fine' ? 0.5 : 0.2), float(kind === 'fine' ? 1.1 : 0.95), film), float(1), pool).mul(joint.mul(0.8).oneMinus()));
     s.glow.assign(glow);
     return vec4(base, 1);
   })());
@@ -126,9 +129,9 @@ function paveMaterial(kit: Kit, g: GroundMaps, kind: 'flags' | 'fine' | 'hex') {
 
 /** Granite kerbs: split faces, a rounded edge polished by tyres and soles. Seen in the pools, so it is not wet glass itself. */
 function kerbMaterial(g: GroundMaps) {
-  const m = new THREE.MeshStandardNodeMaterial() as N, f = attribute('flag', 'vec3'), stone = floor(f.x.div(1.9)), h = hash2(vec2(stone, f.z.floor())), speck = texture(g.tar, vec2(f.x, f.y).div(1.3)), stain = texture(g.wear, vec2(f.x, f.y).div(5));
-  const e = fract(f.x.div(1.9)), joint = smoothstep(0.012, 0.004, min(e, e.oneMinus()).mul(1.9)), low = smoothstep(0.1, 0, positionWorld.y);
-  m.colorNode = vec4(vec3(1, 0.98, 0.95).mul(h.x.mul(0.09).add(0.15)).mul(speck.w.mul(0.75).add(0.5)).mul(stain.w.mul(0.6).add(0.6)).mul(joint.mul(0.75).oneMinus()).mul(low.mul(0.5).oneMinus()), 1);
+  const m = new THREE.MeshStandardNodeMaterial() as N, f = attribute('flag', 'vec3'), stone = floor(f.x.div(1.9)), h = hash2(vec2(stone, f.z.floor())), P = positionWorld, on = vec2(P.x.add(P.y), P.z.add(P.y)), speck = texture(g.tar, on.div(1.1)), stain = texture(g.wear, on.div(4.3));
+  const e = fract(f.x.div(1.9)), joint = smoothstep(0.016, 0.006, min(e, e.oneMinus()).mul(1.9)), low = smoothstep(0.1, 0, positionWorld.y), chip = smoothstep(0.52, 0.72, stain.y).mul(0.4);
+  m.colorNode = vec4(vec3(0.97, 0.99, 1).mul(h.x.mul(0.05).add(0.062)).mul(speck.w.mul(1.1).add(0.35)).mul(stain.w.mul(0.8).add(0.45)).mul(chip.add(1)).mul(joint.mul(0.88).oneMinus()).mul(low.mul(0.5).oneMinus()), 1);
   m.roughnessNode = mix(float(0.62), float(0.3), low.mul(0.6).add(stain.x.mul(0.4))).clamp(0.2, 1); m.metalnessNode = float(0);
   return m;
 }
@@ -180,22 +183,26 @@ function plates(): THREE.Mesh {
   const mesh = new THREE.Mesh(g, m); mesh.name = 'plates'; return mesh;
 }
 
+/** Metres of granite on top of the kerb. */
+const KERB_W = 0.165;
 export function createGround(kit: Kit, maps: GroundMaps): THREE.Group {
   const out = new THREE.Group(); out.name = 'ground';
   const add = (name: string, g: THREE.BufferGeometry, m: THREE.Material, layer: number) => { const mesh = new THREE.Mesh(g, m); mesh.name = name; mesh.receiveShadow = true; mesh.layers.set(layer); out.add(mesh); return mesh; };
   // Everything that reads the mirror is drawn for the camera only: while the mirror itself is drawn, its picture cannot be read.
   const flat = new THREE.PlaneGeometry(BOUNDS.x1 - BOUNDS.x0 + 1, BOUNDS.z1 - BOUNDS.z0 + 1).rotateX(-Math.PI / 2); flat.translate((BOUNDS.x0 + BOUNDS.x1) / 2, 0, (BOUNDS.z0 + BOUNDS.z1) / 2);
-  add('road', flat, roadMaterial(kit, maps), LAYER.FINE);
+  add('road', flat, roadMaterial(kit, maps), LAYER.FINE).renderOrder = 3;
 
   const kerb = new Sheet(), flags = new Sheet(), square = new Sheet(), river = new Sheet(), up: [number, number] = [0, 1];
   BLOCKS.forEach((b, i) => {
-    const { x0, x1, z0, z1 } = b.kerb, nx = Math.round((x1 - x0 - 0.4) / 1.5), nz = Math.round((z1 - z0 - 0.4) / 1.5), y = (o: number) => (x: number, z: number) => paveY(x, z) + o;
-    kerb.sweep(b.id, [{ d: 0, y: () => -0.03, n: [1, 0] }, { d: 0, y: y(-0.028), n: [1, 0] }, { d: 0.008, y: y(-0.009), n: [0.74, 0.67] }, { d: 0.03, y: y(0), n: [0.2, 0.98] }, { d: 0.2, y: y(0), n: up }], (_x, _z, s, d, row) => [s, d + row * 0.05, i]);
-    const f = (x: number, z: number, _s = 0, d = 9): [number, number, number] => [((x - x0 - 0.2) / (x1 - x0 - 0.4)) * nx, ((z - z0 - 0.2) / (z1 - z0 - 0.4)) * nz, d], depth = b.kind === 'promenade' ? [0.2, 0.5, 0.9, 1.35, 1.75, 3, 5, 14.2] : [0.2, 0.5, 0.9, 1.35, 1.75, 3, 5, b.kind === 'plaza' ? 5.4 : 7.4];
+    const { x0, x1, z0, z1 } = b.kerb, W2 = KERB_W * 2, nx = Math.round((x1 - x0 - W2) / 1.5), nz = Math.round((z1 - z0 - W2) / 1.5), y = (o: number) => (x: number, z: number) => paveY(x, z) + o;
+    kerb.sweep(b.id, [{ d: 0, y: () => -0.03, n: [1, 0] }, { d: 0.004, y: y(-0.018), n: [1, 0.05] }, { d: 0.009, y: y(-0.005), n: [0.7, 0.7] }, { d: 0.02, y: y(0), n: [0.12, 0.99] }, { d: KERB_W, y: y(0), n: up }], (_x, _z, s, d, row) => [s, d + row * 0.05, i]);
+    const f = (x: number, z: number, _s = 0, d = 9): [number, number, number] => [((x - x0 - KERB_W) / (x1 - x0 - W2)) * nx, ((z - z0 - KERB_W) / (z1 - z0 - W2)) * nz, d], depth = b.kind === 'promenade' ? [KERB_W, 0.5, 0.9, 1.35, 1.75, 3, 5, 14.2] : [KERB_W, 0.5, 0.9, 1.35, 1.75, 3, 5, b.kind === 'plaza' ? 5.4 : 7.4];
     const sheet = b.kind === 'plaza' ? square : b.kind === 'promenade' ? river : flags; sheet.sweep(b.id, depth.map((d) => ({ d, y: y(d < 0.3 ? -0.003 : 0), n: up })), f);
     if (b.kind === 'plaza') sheet.rect(x0 + 5.4, z0 + 5.4, x1 - 5.4, z1 - 5.4, paveY(0, 60), (x, z) => f(x, z, 0, 20));
   });
-  add('kerbs', kerb.build(), kerbMaterial(maps), LAYER.ALL); add('pavement', flags.build(), paveMaterial(kit, maps, 'flags'), LAYER.FINE); add('square', square.build(), paveMaterial(kit, maps, 'fine'), LAYER.FINE); add('promenade', river.build(), paveMaterial(kit, maps, 'hex'), LAYER.FINE);
+  add('kerbs', kerb.build(), kerbMaterial(maps), LAYER.ALL); 
+  // The mirror is dear to read: what stands in front is drawn first, so wet ground is only worked out where it is seen.
+  add('pavement', flags.build(), paveMaterial(kit, maps, 'flags'), LAYER.FINE).renderOrder = 2; add('square', square.build(), paveMaterial(kit, maps, 'fine'), LAYER.FINE).renderOrder = 2; add('promenade', river.build(), paveMaterial(kit, maps, 'hex'), LAYER.FINE).renderOrder = 2;
   const p = plates(); p.receiveShadow = true; p.layers.set(LAYER.FINE); out.add(p);
 
   // What the car's paint sees of the ground: only lit tarmac and pale pavements, no mirror in the mirror.

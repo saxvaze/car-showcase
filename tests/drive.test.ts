@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { AVENUES, BOUNDS, SPOTS, START, STREETS, kerbAt } from '../src/city/plan';
+import { AVENUES, BOUNDS, LOTS, SPOTS, START, STREETS, kerbAt } from '../src/city/plan';
 import { rng, turn } from '../src/core/math';
-import type { Controls, Obstacle } from '../src/core/types';
+import type { Controls, Frame, Obstacle } from '../src/core/types';
+import * as THREE from 'three/webgpu';
+import { PlayerCamera, type CameraMode } from '../src/drive/cameras';
 import { Drive } from '../src/drive/car';
+import { Input } from '../src/drive/input';
+import { Sound } from '../src/drive/sound';
 import { HERO, apart, boxKerb, footprint, hit, kerb, pointBox, type Box } from '../src/drive/shape';
 
 const go: Controls = { throttle: 1, brake: 0, steer: 0, handbrake: false }, rest: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }, halt: Controls = { ...rest, brake: 1 };
@@ -140,4 +144,36 @@ describe('people always win', () => {
     }
     expect(worst).toBeGreaterThan(0.05);
   });
+});
+
+describe('the camera', () => {
+  it('never enters a house, whatever the mouse does and wherever the car stands', () => {
+    const f = { vehicles: [], walkers: [] } as unknown as Frame, eye = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 900), r = rng(8); let inside = 0, low = 9, far = 0;
+    for (const mode of ['chase', 'low', 'bonnet'] as CameraMode[]) for (let k = 0; k < 40; k++) {
+      const a = r.pick(AVENUES).at, s = r.pick(STREETS).at, d = fresh(a + r.range(-9, 9), s + r.range(-30, 30), r.range(-3, 3)), cam = new PlayerCamera(); cam.mode = mode; cam.zoom(900);
+      for (let i = 0; i < 180; i++) { cam.drag(r.range(-40, 40), r.range(-18, 18)); d.step(1 / 60, { ...go, throttle: 0.4, steer: Math.sin(i / 40 + k) }, [], []); cam.update(1 / 60, d.state, eye, f); const p = eye.position; if (LOTS.some((l) => Math.abs(p.x - l.x) < l.w / 2 + 0.1 && Math.abs(p.z - l.z) < l.d / 2 + 0.1)) inside++; low = Math.min(low, p.y); far = Math.max(far, p.distanceTo(d.state.position)); }
+    }
+    expect(inside).toBe(0); expect(low).toBeGreaterThan(0.29); expect(far).toBeLessThan(13.5);
+  });
+  it('comes home after a look around, and never jumps while driving', () => {
+    const f = { vehicles: [], walkers: [] } as unknown as Frame, eye = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 900), d = fresh(), cam = new PlayerCamera(), was = new THREE.Vector3(); let jump = 0; for (let i = 0; i < 60; i++) { d.step(1 / 60, go, [], []); cam.update(1 / 60, d.state, eye, f); } cam.drag(500, 0);
+    for (let i = 0; i < 600; i++) { d.step(1 / 60, { ...go, throttle: 0.25 }, [], []); cam.update(1 / 60, d.state, eye, f); if (i) jump = Math.max(jump, was.distanceTo(eye.position)); was.copy(eye.position); }
+    const back = new THREE.Vector3(Math.sin(d.state.yaw), 0, Math.cos(d.state.yaw)), off = eye.position.clone().sub(d.state.position).setY(0).normalize(); expect(off.dot(back)).toBeGreaterThan(0.99); expect(jump).toBeLessThan(0.45);
+  });
+});
+
+describe('the hands', () => {
+  const press = (t: EventTarget, type: string, code: string, more = {}) => t.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, ...more }));
+  it('drives with letters and arrows, and forgets held keys when a menu opens', () => {
+    const t = new EventTarget(), i = new Input(t); press(t, 'keydown', 'KeyW'); press(t, 'keydown', 'ArrowLeft'); expect(i.controls()).toMatchObject({ throttle: 1, brake: 0, steer: 1 }); press(t, 'keyup', 'KeyW'); expect(i.controls().throttle).toBe(0);
+    i.enabled = false; expect(i.controls().steer).toBe(0); i.enabled = true; expect(i.controls().steer).toBe(0); press(t, 'keydown', 'KeyS'); t.dispatchEvent(new Event('blur')); expect(i.controls().brake).toBe(0);
+  });
+  it('holds the horn, and presses everything else once', () => {
+    const t = new EventTarget(), i = new Input(t), heard: string[] = []; i.on('horn', (d) => heard.push(d ? 'on' : 'off')).on('camera', () => heard.push('camera')); press(t, 'keydown', 'KeyH'); press(t, 'keydown', 'KeyH', { repeat: true }); press(t, 'keyup', 'KeyH'); press(t, 'keydown', 'KeyC'); press(t, 'keyup', 'KeyC'); press(t, 'keydown', 'KeyC', { metaKey: true }); press(t, 'keydown', 'KeyH'); i.enabled = false;
+    expect(heard).toEqual(['on', 'off', 'camera', 'on', 'off']); i.dispose();
+  });
+});
+
+it('the sound keeps quiet, and keeps calm, until somebody has clicked', () => {
+  const s = new Sound(); s.volume = 0.4; s.update(0.016, fresh().state, { t: 0, vehicles: [], eye: new THREE.Vector3() } as unknown as Frame, { muted: false }); s.horn(true); s.horn(false); s.shutter(new THREE.Vector3()); expect(s.volume).toBe(0.4); s.dispose();
 });

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { N } from '../../core/bake';
 import { LAYER } from '../../core/types';
-import { AVENUES, STREETS } from '../plan';
+import { AVENUES, PLAZA, STREETS } from '../plan';
 import type { Prints } from './prints';
 import { Heap, type Shape } from './sculpt';
 import type { GroundMaps } from './tar';
@@ -41,9 +41,9 @@ export class Pieces {
       if (heap === 'main') { mesh.castShadow = true; p.meshes.push(mesh); } else { mesh.layers.set(LAYER.FINE); p.small.push(mesh); } into.add(mesh);
     }
   }
-  /** Down in a street one sees along it and along the avenue, and a little round the corners. From above one sees everything. */
+  /** What is far off is left out of the mirror; its lamps and windows are what one sees there. Down in a street one sees along it and along the avenue; what is round the corner is behind houses, except across the Square. From above one sees everything. */
   see(eye: THREE.Vector3) {
     const c = Pieces.col(eye.x), r = Pieces.row(eye.z), high = eye.y > 16;
-    for (const p of this.all) { const dc = Math.abs(p.col - c), dr = Math.abs(p.row - r), on = high || dc === 0 || dr === 0 || (dc <= 1 && dr <= 1), far = Math.hypot(Math.max(0, Math.abs(eye.x - AVENUES[p.col].at) - 60), Math.max(0, Math.abs(eye.z - STREETS[p.row].at) - 60)); for (const m of p.meshes) m.visible = on; for (const m of p.leaves) m.visible = on; for (const m of p.small) m.visible = on && far < 42; }
+    for (const p of this.all) { const dc = Math.abs(p.col - c), dr = Math.abs(p.row - r), mx = (AVENUES[p.col].at + AVENUES[c].at) / 2, mz = (STREETS[p.row].at + STREETS[r].at) / 2, on = high || dc === 0 || dr === 0 || (dc === 1 && dr === 1 && mx > PLAZA.kerb.x0 && mx < PLAZA.kerb.x1 && mz > PLAZA.kerb.z0 && mz < PLAZA.kerb.z1), far = Math.hypot(Math.max(0, Math.abs(eye.x - AVENUES[p.col].at) - 60), Math.max(0, Math.abs(eye.z - STREETS[p.row].at) - 60)); for (const m of p.meshes) { m.visible = on; m.layers.set(far > 110 ? LAYER.FINE : LAYER.ALL); } for (const m of p.leaves as THREE.Mesh[]) { m.visible = on; m.layers.set(far > 45 ? LAYER.FINE : LAYER.ALL); const n = m.geometry.index!.count; m.geometry.setDrawRange(0, far > 45 ? Math.ceil(n / 12) * 6 : n); } for (const m of p.small) m.visible = on && far < 42; }
   }
 }

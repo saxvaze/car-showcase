@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CROSSINGS, LANES, SPOTS, START, lightsAt } from '../src/city/plan';
+import { CROSSINGS, LANES, SPOTS, START, WAY, lightsAt } from '../src/city/plan';
 import { rng } from '../src/core/math';
 import type { Controls, Fleet, Frame, Kit, Obstacle } from '../src/core/types';
 import { Drive } from '../src/drive/car';
 import { HERO, apart, boxKerb, pointBox } from '../src/drive/shape';
 import { blinks, createTraffic, parkedCars } from '../src/traffic';
-import { TURNS, TURNS_FROM } from '../src/traffic/network';
+import { TURNS, TURNS_FROM, beside } from '../src/traffic/network';
 import { BAYS, Traffic, hidden, type Car, type Kind, type Player } from '../src/traffic/sim';
 
 export const KINDS: Kind[] = [
@@ -86,6 +86,19 @@ describe('the traffic', () => {
   it('waits for a player who stands in the only lane of a street, then goes round him', () => {
     let first = 0; const s = watch({ minutes: 6, seed: 4, people: false, place: [-10, 2, -Math.PI / 2], drive: (d, dt, _, cars) => d.step(dt, { throttle: 0, brake: 0.4, steer: 0, handbrake: true }, cars, []), look: (sim, t) => { if (!first && sim.cars.some((c: Car) => c.dodge)) first = t; } }); console.log('street', s, first);
     expect(s.passes).toBeGreaterThan(0); expect(s.player).toBeGreaterThan(0.1); expect(s.idle).toBeLessThan(110);
+  });
+  it('looks behind before it rolls back, into the next lane too', () => {
+    const sim = new Traffic(KINDS, 2, 1), far = { x: 0, z: 0 }, [a, b] = sim.cars; sim.step(1 / 60, 0, far, far, null, []);
+    const lane = LANES.find((l) => beside(l))!, next = beside(lane)!, w = WAY[lane.way], put = (c: typeof a, l: typeof lane, s: number, off: number) => { Object.assign(c, { lane: l, onTurn: false, hold: false, s, v: 0, off, off0: off, off1: off, bay: null, yaw: w.yaw }); const x = l.x0 + w.x * s - w.z * off, z = l.z0 + w.z * s + w.x * off; c.rx = x - w.x * c.kind.wheelbase; c.rz = z - w.z * c.kind.wheelbase; };
+    // One is stuck half way between the lanes behind somebody on foot; the other backs up beside it.
+    const side = ((lane.x0 - next.x0) * -w.z + (lane.z0 - next.z0) * w.x) * 0.6; put(a, lane, 60, 0); put(b, next, 53.4, side); const x = next.x0 + w.x * 55 - w.z * side, z = next.z0 + w.z * 55 + w.x * side, man: Obstacle[] = [{ x, z, yaw: 0, halfW: 0.25, halfL: 0.25, speed: 0 }];
+    let least = 9; for (let i = 0; i < 60 * 5; i++) { if (i === 20) a.back = 4; if (i < 20) { a.v = 0; a.s = 60; } sim.step(1 / 60, i / 60, a, a, null, man); if (i > 2) least = Math.min(least, apart(a.body, b.body)); } expect(least).toBeGreaterThan(0.3);
+  });
+  it('never leaves a jam standing where nobody looks', () => {
+    // Somebody lies down in the road round the corner and will not get up.
+    const sim = new Traffic(KINDS, 14, 5), eye = { x: -58, z: 60 }, lying: Obstacle[] = [[0, -118], [0, -122], [-120, 118], [-120, 122]].map(([x, z]) => ({ x, z, yaw: 0, halfW: 0.3, halfL: 0.3, speed: 0 })); const wait = sim.cars.map(() => ({ x: 0, z: 0, t: 0 })); let worst = 0;
+    for (let i = 0; i < 30 * 900; i++) { const t = i / 30; sim.step(1 / 30, t, eye, eye, null, lying); sim.cars.forEach((c, k) => { const q = wait[k]; if (Math.hypot(c.x - q.x, c.z - q.z) > 3) wait[k] = { x: c.x, z: c.z, t }; else if (hidden(eye.x, eye.z, c.x, c.z)) worst = Math.max(worst, t - q.t); }); }
+    expect(worst).toBeGreaterThan(40); expect(worst).toBeLessThan(75);
   });
   it('stays behind a slow player and leaves him room', () => {
     let least = 99, behind = 0; const s = watch({ minutes: 5, seed: 6, people: false, place: [START.x, 200, 0], drive: (d, dt, _, cars) => { if (d.state.position.z < -200) d.reset(START.x, 200, 0); d.step(dt, { throttle: d.state.speed < 4 ? 0.4 : 0, brake: 0, steer: 0, handbrake: false }, cars, []); }, look: (sim, _, d) => { for (const c of sim.cars) { const o = c.x - d!.body.x, a = c.z - d!.body.z; if (Math.abs(o) < 1 && a > 0 && a < 25 && Math.abs(c.yaw) < 0.1) { behind++; least = Math.min(least, a - c.kind.halfL - d!.body.halfL); } } } }); void s;

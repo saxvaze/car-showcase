@@ -19,6 +19,8 @@ export class Probe {
   readonly origin = uniform(new THREE.Vector3());
   /** Half the width of the street, height of the sky, half the length. Turned with `yaw`. */
   readonly half = uniform(new THREE.Vector3(14, 26, 60));
+  /** How much brighter than life the car mirrors its surroundings. A film crew would light it; this is our light. */
+  readonly gain = uniform(1);
 
   constructor(private renderer: THREE.WebGPURenderer, private scene: THREE.Scene, size = 256, private facesPerFrame = 6) {
     this.target = new THREE.CubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -65,7 +67,7 @@ class CanyonNode extends Base {
   setup(builder: N) {
     this.updateBefore(builder); if (isSoft(builder)) return vec3(0);
     const plain = builder.context.getUV; this.uvNode = this.probe.bend(plain ? plain(this, builder) : reflectVector);
-    const out = super.setup(builder); this.uvNode = null; return out;
+    const out = super.setup(builder); this.uvNode = null; return vec3(out).mul(this.probe.gain);
   }
 }
 

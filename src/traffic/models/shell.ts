@@ -58,7 +58,8 @@ export function normalOf(g: Field, p: V3): V3 {
 export function leave(g: Field, o: V3, d: V3, guess = 1): number {
   const f = (t: number) => g(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t);
   let a = 0, b = guess, fa = -1, fb = f(b); let n = 0;
-  if (fb < 0) { while (fb < 0 && n++ < 12) { a = b; fa = fb; b = b * 1.25 + 0.05; fb = f(b); } } else { a = b * 0.8; fa = f(a); n = 0; while (fa > 0 && n++ < 24) { b = a; fb = fa; a *= 0.8; fa = f(a); } }
+  // The guess is mostly a few millimetres off, so the first steps are small.
+  let s = 0.006; if (fb < 0) { while (fb < 0 && n++ < 16) { a = b; fa = fb; b += s; s *= 2.2; fb = f(b); } } else { a = Math.max(0, b - s); fa = f(a); while (fa > 0 && n++ < 24) { s *= 2; b = a; fb = fa; a = Math.max(0, a - s); fa = f(a); } }
   for (let i = 0; i < 40 && b - a > 1e-6; i++) { let t = i % 3 === 2 ? (a + b) / 2 : a + ((b - a) * -fa) / (fb - fa); t = Math.min(b - (b - a) * 0.02, Math.max(a + (b - a) * 0.02, t)); const v = f(t); if (Math.abs(v) < 1e-6) return t; if (v < 0) { a = t; fa = v; } else { b = t; fb = v; } }
   return (a + b) / 2;
 }
@@ -71,7 +72,7 @@ export function hit(g: Field, o: V3, d: V3, far = 4): V3 | null {
 
 /** An outline to cut along: negative inside. `of` says which pieces it may take from (all by default). */
 export interface Cut { name: string; f: Field; of?: string[] }
-export interface Fine { /** Metres the mesh may miss the skin by. */ off: number; /** Largest turn between two corners, radians. */ bend: number; min: number; max: number; /** Metres an outline may be off. */ line: number }
+export interface Fine { /** Metres the mesh may miss the skin by. */ off: number; /** Largest turn between two corners, radians. */ bend: number; min: number; max: number; /** Metres an outline may be off. */ line: number; /** How far the shading halfway along an edge may be off, radians. */ turn: number }
 /** Rays start on a line inside the car and go through a box around it. */
 export interface Cage { x: number[]; y: number[]; z: number[]; spine: [number, number]; at: number; /** Without the underside. */ open?: boolean }
 
@@ -101,7 +102,7 @@ export class Skin {
 
   /** Splits every edge that misses the skin, turns too far, or crosses an outline that bends. */
   private refine() {
-    const { off, bend, min, max, line } = this.fine, cos = Math.cos(bend), done = new Map<number, number>(), K = 1 << 20;
+    const { off, bend, min, max, line, turn } = this.fine, cos = Math.cos(bend), calm = Math.cos(turn), done = new Map<number, number>(), K = 1 << 20;
     for (let round = 0; round < 9; round++) {
       let any = false; const half = new Map<number, number>();
       const mid = (a: number, b: number) => {
@@ -111,6 +112,8 @@ export class Skin {
         if (this.n[a][1] < -0.5 && this.n[b][1] < -0.5 && len < 0.6) { done.set(k, 1); return -1; }
         const m = this.between(a, b, 0.5), M = this.p[m], miss = Math.abs(dot(sub(M, mix3(A, B, 0.5)), this.n[m]));
         let split = len > max || miss > off || (dot(this.n[a], this.n[b]) < cos && len > min * 2.2);
+        // A mirror image breaks where the shading between two corners is not the shading of the shape.
+        if (!split && len > min * 1.6 && this.n[m][1] > -0.4) split = dot(unit(plus(this.n[a], this.n[b])), this.n[m]) < calm;
         if (!split) for (const l of this.lines) { const u = l.v[a], v = l.v[b], w = l.v[m]; if (Math.min(Math.abs(u), Math.abs(v), Math.abs(w)) < len * 0.7 && Math.abs(w - (u + v) / 2) > line) { split = true; break; } }
         if (!split) { this.p.pop(); this.n.pop(); this.o.pop(); this.d.pop(); this.r.pop(); this.locked.pop(); for (const l of this.lines) l.v.pop(); done.set(k, 1); return -1; }
         half.set(k, m); any = true; return m;
@@ -181,10 +184,12 @@ export class Skin {
       const d = Math.abs(dot(h, N)) / Math.sqrt(k) / o.off; if (d > 1) return d; const q = [0, 1, 2].map((i) => n[a][i] * t + n[b][i] * v + n[c][i] * u) as V3, s = dot(unit(q), n[w]); if (s < cos) return 2;
       let m = Math.max(d, (1 - s) / (1 - cos)); for (const f of marks) { const z = f(w), fa = f(a), fb = f(b), fc = f(c); if (Math.min(Math.abs(z), Math.abs(fa), Math.abs(fb), Math.abs(fc)) > 0.03 && Math.sign(fa) === Math.sign(fb) && Math.sign(fb) === Math.sign(fc)) continue; m = Math.max(m, Math.abs(fa * t + fb * v + fc * u - z) / o.line); if (m > 1) return m; } return m;
     };
+    // A corner that could not go is only asked again after something beside it has changed.
+    const settled = new Uint8Array(V), mark = new Int32Array(V); let token = 0;
     for (let round = 0; round < 6; round++) {
       let gone = 0;
       for (let v = 0; v < V; v++) {
-        const mine = at[v]; if (!mine.length) continue;
+        const mine = at[v]; if (!mine.length || settled[v]) continue; settled[v] = 1;
         const near = new Map<number, number[]>(); for (const t of mine) for (const u of tris[t]!) if (u !== v) { const l = near.get(u); if (l) l.push(t); else near.set(u, [t]); }
         const rim: number[] = []; let open = false; for (const [u, l] of near) { if (l.length === 1) { rim.push(u); open = true; } else if (piece[l[0]] !== piece[l[1]]) rim.push(u); } if (rim.length !== 0 && rim.length !== 2) continue;
         let cos = -1; for (const t of mine) cos = Math.max(cos, limit[t]);
@@ -193,14 +198,14 @@ export class Skin {
         let best = -1, low = 1, plan: [number, number][] = [];
         for (const u of to) {
           // Neighbours in common must be exactly the two corners beside the edge, or the skin would fold.
-          const shared = near.get(u)!; let common = 0; const nu = new Set<number>(); for (const t of at[u]) for (const w of tris[t]!) nu.add(w); for (const w of near.keys()) if (w !== u && nu.has(w)) common++; if (common !== shared.length) continue;
+          const shared = near.get(u)!; let common = 0; token++; for (const t of at[u]) { const q = tris[t]!; mark[q[0]] = mark[q[1]] = mark[q[2]] = token; } for (const w of near.keys()) if (w !== u && mark[w] === token) common++; if (common !== shared.length) continue;
           const keep = mine.filter((t) => !shared.includes(t)), made = keep.map((t) => tris[t]!.map((w) => (w === v ? u : w)) as [number, number, number]); let ok = true, thinnest = 1;
           for (const [a, b, c] of made) { const N = cross(sub(p[b], p[a]), sub(p[c], p[a])), l = Math.hypot(...N), long = Math.max(dot(sub(p[b], p[a]), sub(p[b], p[a])), dot(sub(p[c], p[a]), sub(p[c], p[a])), dot(sub(p[c], p[b]), sub(p[c], p[b]))); const f = l / long; if (f < 0.012) { ok = false; break; } thinnest = Math.min(thinnest, f); const m = unit(plus(plus(n[a], n[b]), n[c])); if (Math.abs(dot(N, m)) / l < 0.55 || dot(N, m) * way[keep[made.findIndex((q) => q[0] === a && q[1] === b && q[2] === c)]] < 0) { ok = false; break; } }
           if (!ok) continue; let worst = 0; const put: [number, number][] = [];
           for (const w of [v, ...mine.flatMap((t) => seen[t])]) { let least = 9, where = -1; for (let i = 0; i < made.length; i++) { const e = wrong(made[i][0], made[i][1], made[i][2], w, limit[keep[i]]); if (e >= 0 && e < least) { least = e; where = i; } } if (where < 0) { if (rim.length) { least = 0; where = 0; } else { worst = 9; break; } } worst = Math.max(worst, least); if (worst > 1) break; put.push([w, keep[where]]); }
           const cost = worst + 0.25 * (1 - Math.min(1, thinnest / 0.4)); if (worst <= 1 && cost < low + 0.25 && (best < 0 || cost < low)) { best = u; low = cost; plan = put; }
         }
-        if (best < 0) continue; gone++; const shared = near.get(best)!;
+        if (best < 0) continue; gone++; for (const u of near.keys()) settled[u] = 0; const shared = near.get(best)!;
         for (const t of shared) { for (const w of tris[t]!) if (w !== v) at[w] = at[w].filter((q) => q !== t); tris[t] = null; }
         for (const t of mine) if (tris[t]) { seen[t] = []; tris[t] = tris[t]!.map((w) => (w === v ? best : w)) as [number, number, number]; at[best].push(t); } for (const [w, t] of plan) seen[t].push(w);
         at[v] = []; if (rim.length) for (const u of rim) debt[u] = Math.max(debt[u], slip);

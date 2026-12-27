@@ -2,10 +2,10 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { N } from '../../core/bake';
 import { rng } from '../../core/math';
+import type { Frame, Kit } from '../../core/types';
 import type { Vent } from './layout';
 import type { GroundMaps } from './tar';
-import { ThinLight, ThinMaterial } from './trees';
-const { Fn, attribute, cameraPosition, cameraWorldMatrix, float, fract, max, mix, mrt, positionGeometry, positionWorld, sin, smoothstep, texture, time, varying, vec2, vec3, vec4 } = TSL as any;
+const { Fn, attribute, cameraPosition, cameraWorldMatrix, float, fract, int, max, mix, mrt, positionGeometry, positionWorld, sin, smoothstep, texture, time, uniformArray, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** Glow and steam must not write themselves into the pictures of normals and movement: they are air. */
 function untouched(m: N) { m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); return m; }
@@ -38,15 +38,39 @@ export function halos(list: Halo[]): THREE.Mesh {
   const mesh = new THREE.Mesh(g, m); mesh.name = 'halos'; mesh.renderOrder = 6; return airy(mesh);
 }
 
-/** Steam from the lids and the striped chimneys: rows of puffs that rise, tear and lean with the wind, lit by whatever lamp is near. */
-export function steam(vents: Vent[], maps: GroundMaps): THREE.Mesh {
-  const r = rng(17), n = 15, list = vents.flatMap((v) => Array.from({ length: n }, (_, i) => ({ v, phase: (i + r.range(-0.2, 0.2)) / n, seed: r() })));
-  const g = cards(list.length, { at: { size: 4, values: list.flatMap(({ v, phase }) => [v.x, v.y, v.z, phase]) }, puff: { size: 2, values: list.flatMap(({ v, seed }) => [v.strength, seed]) } }, vents.map((v) => new THREE.Vector3(v.x, v.y + 2, v.z)), 6);
-  const at = attribute('at', 'vec4'), puff = attribute('puff', 'vec2'), q = positionGeometry.xy, age = fract(time.mul(0.105).add(at.w)), big = puff.x, turn = puff.y.mul(43).add(age.mul(1.6)), t = time;
-  const gust = sin(t.mul(0.31).add(at.x)).mul(0.35).add(1), lean = age.pow(1.55).mul(2.5).mul(gust), centre = at.xyz.add(vec3(lean.add(sin(age.mul(9).add(puff.y.mul(20))).mul(0.16).mul(age.add(0.2))), age.pow(0.72).mul(2.7).mul(big.mul(0.5).add(0.6)).add(0.05), lean.mul(0.34).add(sin(age.mul(7).add(puff.y.mul(31))).mul(0.18).mul(age.add(0.2))))), size = mix(float(0.22), float(1.45), age.pow(0.8)).mul(big.mul(0.4).add(0.65));
-  const spun = vec2(q.x.mul(turn.cos()).sub(q.y.mul(turn.sin())), q.x.mul(turn.sin()).add(q.y.mul(turn.cos()))), m = untouched(new ThinMaterial(() => new ThinLight(null, 1.5))) as N; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
-  m.positionNode = centre.add(right.mul(spun.x).add(above.mul(spun.y)).mul(size)); const uvq = varying(q), a = varying(age), s = varying(puff), base = varying(at.y);
-  const inside = uvq.length().oneMinus().max(0), noise = texture(maps.wear, uvq.mul(0.085).add(vec2(s.y.mul(7.3), a.mul(-0.06).add(s.y)))), body = noise.x.mul(0.72).add(noise.w.mul(0.38)), dens = smoothstep(float(0.26).add(a.mul(0.18)), float(0.86), body.mul(0.72).add(inside.mul(0.62))).mul(smoothstep(0, 0.42, inside));
-  m.colorNode = vec4(vec3(0.92), 1); m.opacityNode = dens.mul(smoothstep(0, 0.07, a)).mul(a.oneMinus().pow(1.35)).mul(s.x.mul(0.34).add(0.12)).mul(smoothstep(0.0, 0.32, max(positionWorld.y.sub(base), 0))).mul(smoothstep(0.6, 2.6, cameraPosition.sub(positionWorld).length()));
-  const mesh = new THREE.Mesh(g, m); mesh.name = 'steam'; mesh.renderOrder = 5; mesh.receiveShadow = false; return airy(mesh);
+/**
+ * Steam from the lids and the striped chimneys: rows of puffs that rise, tear and lean with the wind. Many layers lie over
+ * each other, so the lamps are added up here, a few times a second and once per vent, and not for every pixel.
+ */
+export class Steam {
+  readonly mesh: THREE.Mesh;
+  private low: THREE.Vector3[]; private high: THREE.Vector3[]; private side: THREE.Vector3[]; private next = 0;
+  constructor(private vents: Vent[], maps: GroundMaps, private kit: Kit, private heads: Map<object, number>) {
+    const r = rng(17), n = 11, list = vents.flatMap((v, k) => Array.from({ length: n }, (_, i) => ({ v, k, phase: (i + r.range(-0.2, 0.2)) / n, seed: r() }))), many = () => vents.map(() => new THREE.Vector3()); this.low = many(); this.high = many(); this.side = many();
+    const g = cards(list.length, { at: { size: 4, values: list.flatMap(({ v, phase }) => [v.x, v.y, v.z, phase]) }, puff: { size: 3, values: list.flatMap(({ v, k, seed }) => [v.strength, seed, k]) } }, vents.map((v) => new THREE.Vector3(v.x, v.y + 2, v.z)), 6);
+    const at = attribute('at', 'vec4'), puff = attribute('puff', 'vec3'), who = int(puff.z.add(0.5)), q = positionGeometry.xy, age = fract(time.mul(0.105).add(at.w)), big = puff.x, turn = puff.y.mul(43).add(age.mul(1.6)), t = time;
+    const gust = sin(t.mul(0.31).add(at.x)).mul(0.35).add(1), lean = age.pow(1.55).mul(2.5).mul(gust), centre = at.xyz.add(vec3(lean.add(sin(age.mul(9).add(puff.y.mul(20))).mul(0.16).mul(age.add(0.2))), age.pow(0.72).mul(2.7).mul(big.mul(0.5).add(0.6)).add(0.05), lean.mul(0.34).add(sin(age.mul(7).add(puff.y.mul(31))).mul(0.18).mul(age.add(0.2))))), size = mix(float(0.24), float(1.6), age.pow(0.8)).mul(big.mul(0.4).add(0.65));
+    const spun = vec2(q.x.mul(turn.cos()).sub(q.y.mul(turn.sin())), q.x.mul(turn.sin()).add(q.y.mul(turn.cos()))), m = untouched(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    m.positionNode = centre.add(right.mul(spun.x).add(above.mul(spun.y)).mul(size)); const uvq = varying(q), round = varying(spun), a = varying(age), s = varying(puff), base = varying(at.y);
+    const inside = uvq.length().oneMinus().max(0), noise = texture(maps.wear, uvq.mul(0.085).add(vec2(s.y.mul(7.3), a.mul(-0.06).add(s.y)))), body = noise.x.mul(0.72).add(noise.w.mul(0.38)), dens = smoothstep(float(0.26).add(a.mul(0.17)), float(0.86), body.mul(0.72).add(inside.mul(0.62))).mul(smoothstep(0, 0.62, inside));
+    // Each puff is a ball of its own, brighter towards the lamps.
+    const from = uniformArray(this.side, 'vec3').element(who), seen = varying(vec3(from.dot(right), from.dot(above), from.dot(cameraWorldMatrix.element(2).xyz))), ball = vec3(round, round.dot(round).oneMinus().max(0).sqrt()), light = varying(mix(uniformArray(this.low, 'vec3').element(who), uniformArray(this.high, 'vec3').element(who), age));
+    m.colorNode = vec4(light.mul(seen.dot(ball).mul(0.85).add(body.sub(0.5).mul(0.5)).add(0.8).max(0.12)), 1); m.opacityNode = dens.mul(smoothstep(0, 0.07, a)).mul(a.oneMinus().pow(1.35)).mul(s.x.mul(0.5).add(0.16)).mul(smoothstep(0.0, 0.32, max(positionWorld.y.sub(base), 0))).mul(smoothstep(0.6, 2.6, cameraPosition.sub(positionWorld).length()));
+    this.mesh = airy(new THREE.Mesh(g, m)); this.mesh.name = 'steam'; this.mesh.renderOrder = 5;
+  }
+  update(f: Frame) {
+    if (f.t < this.next && f.t > this.next - 1) return; this.next = f.t + 0.25; const lamps = (this.kit.lamps as unknown as { all?: (THREE.PointLight | THREE.SpotLight)[] }).all ?? [], p = new THREE.Vector3(), d = new THREE.Vector3(), aim = new THREE.Vector3();
+    this.vents.forEach((v, i) => {
+      if ((v.x - f.eye.x) ** 2 + (v.z - f.eye.z) ** 2 > 170 ** 2) return; let sum = 1e-4; const side = this.side[i].set(0, 0, 0);
+      for (const [y, out] of [[0.7, this.low[i]], [2.6, this.high[i]]] as const) { out.set(0.004, 0.0045, 0.006); p.set(v.x + (y > 1 ? 0.9 : 0), v.y + y, v.z); for (const l of lamps) {
+        d.copy(l.position).sub(p); const l2 = d.lengthSq(), far = l.distance || 40; if (l2 > far * far) continue; const len = Math.sqrt(l2); let k = Math.max(l.intensity, this.heads.get(l) ?? 0) / Math.max(l2, 1.2) * (1 - (l2 / (far * far)) ** 2) ** 2; if (k < 1e-3) continue; d.divideScalar(len || 1);
+        if ((l as THREE.SpotLight).isSpotLight) { const s = l as THREE.SpotLight; aim.copy(s.position).sub(s.target.position).normalize(); k *= THREE.MathUtils.smoothstep(aim.dot(d), Math.cos(s.angle), Math.cos(s.angle * (1 - s.penumbra))); }
+        out.x += l.color.r * k * 0.25; out.y += l.color.g * k * 0.25; out.z += l.color.b * k * 0.25; const w = k * (l.color.r + l.color.g + l.color.b); side.addScaledVector(d, w); sum += w;
+      }
+        // A sign right beside it would turn the steam into a lamp of its own: it goes paler instead of brighter.
+        const l = out.x * 0.3 + out.y * 0.55 + out.z * 0.15, g = 1 / (1 + l * 1.9), pale = Math.min(0.5, l * 0.5); out.set(out.x + (l - out.x) * pale, out.y + (l - out.y) * pale, out.z + (l - out.z) * pale).multiplyScalar(g);
+      }
+      side.divideScalar(sum);
+    });
+  }
 }

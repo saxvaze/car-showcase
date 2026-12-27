@@ -47,7 +47,7 @@ export function suv(lod: Lod) {
   c.seamA.push((x, y, z) => Math.max(inside(0.05, z - 0.775, 0.76 - y, y - 1.815), x + 2.0));
   c.seamB.push((x, y, z) => { const w = W(x, z); return Math.max(inside(0.02, 1.6 - x, y - 0.9, 1.0 - w), -1); }, (x, y) => inside(0.02, x + 1.6, y - 0.765), c.onSide((x, y) => Math.hypot(x + 1.98, y - 0.98) - 0.085));
 
-  c.raise(cageFor(SUV)); c.wells(); c.mirror(0.88, 1.24, { w: 0.24, h: 0.2, d: 0.11 }); c.handle(0.03, 1.04, M.Chrome, 0.22); c.handle(-1.03, 1.052, M.Chrome, 0.22); c.plate(0.62, 1); c.plate(0.985, -1); c.discs();
+  c.raise(cageFor(SUV)); c.wells(); c.skirt(0, 0.336, 0.43, 0.006); c.mirror(0.88, 1.24, { w: 0.24, h: 0.2, d: 0.11 }); c.handle(0.03, 1.04, M.Chrome, 0.22); c.handle(-1.03, 1.052, M.Chrome, 0.22); c.plate(0.62, 1); c.plate(0.985, -1); c.discs();
   c.wipers(1.1, [{ z: -0.5, to: 0.02, long: 0.66 }, { z: 0.32, to: 0.44, long: 0.55 }]);
   c.cabin({ floor: 0.5, dash: 0.86, hip: 0.86, rows: [0.05, -0.92, -1.75], bench: 3, back: -2.42, head: 1.72, seat: 0.6 });
 
@@ -55,7 +55,7 @@ export function suv(lod: Lod) {
   // Rails on the roof, a step under the doors, a small wing over the rear window.
   const rail = (x: number, up: number): V3 => { const z = b.side(x, b.rail(x)) - 0.115, q = b.onTop(x, z).p; return [x, q[1] + up, z]; };
   s.tube(M.Gloss, [0.12, 0.02, -0.4, -1.1, -1.8, -2.18, -2.28].map((x, i) => rail(x, i === 0 || i === 6 ? -0.005 : 0.038)), 0.016, near ? 7 : 4, { flat: 0.8 });
-  s.box(M.Trim, [0, 0.355, 0.975], [2.05, 0.045, 0.16], 0.015);
+  s.box(M.Trim, [0, 0.355, 0.975], [2.05, 0.045, 0.16], 0.015); if (near) s.tube(M.Steel, [[1.0, 0.374, 1.05], [-1.0, 0.374, 1.05]], 0.006, 5);
   m.loft([[-2.36, 1.868, 0.6], [-2.52, 1.858, 0.58], [-2.6, 1.84, 0.56], [-2.585, 1.822, 0.56], [-2.44, 1.812, 0.6]].map(([x, y, z]) => [-1, -0.8, 0, 0.8, 1].map((k): V3 => [x + 0.05 * k * k, y - 0.045 * k * k, k * z])), M.Paint, { out: (p) => [p[0] + 2.45, (p[1] - 1.84) * 6, 0] });
   if (near) {
     for (const w of [0.82, 0.95, 1.08]) { const q = b.atWrap(w, 0.975), at = plus(q.p, [1, 0, 0], -0.055), ax: V3 = unit([1, -0.03, 0.12]); s.box(M.Chrome, plus(at, [0.004, 0, 0]), [0.02, 0.062, 0.085], 0.01); s.box(M.Beam, plus(at, ax, 0.014), [0.012, 0.036, 0.062], 0.008); }

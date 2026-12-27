@@ -24,7 +24,7 @@ export interface Car {
   off: number; off0: number; off1: number; offAt: number; offLen: number;
   x: number; z: number; yaw: number; rx: number; rz: number; steer: number; spin: number;
   brake: boolean; left: boolean; right: boolean;
-  mood: number; hold: boolean; idle: number; bored: number; why: Why; over: boolean; /** Until where on its lane it needs the other side of the road. */ overTo: number; dodge: boolean;
+  mood: number; hold: boolean; idle: number; /** Seconds since it last rolled, whatever the reason. */ wait: number; bored: number; why: Why; over: boolean; /** Until where on its lane it needs the other side of the road. */ overTo: number; dodge: boolean;
   bay: Bay | null; stand: number; retry: number; a: number; far: number; /** Metres it still wants to back up, and how fast it does. */ back: number; backV: number;
 }
 
@@ -63,7 +63,7 @@ export class Traffic {
     this.r = rng(seed); const total = kinds.reduce((s, k) => s + k.weight, 0), cabs = kinds.filter((k) => /cab|taxi/i.test(k.id));
     for (let i = 0; i < count; i++) {
       let x = this.r() * total, kind = kinds[0]; for (const k of kinds) { if ((x -= k.weight) <= 0) { kind = k; break; } } if (i < 3 && cabs.length) kind = this.r.pick(cabs);
-      const lane = LANES[0]; this.cars.push({ id: i, kind, seed: this.r.int(1, 1e9), cab: cabs.includes(kind), body: { x: 0, z: 0, yaw: 0, halfW: kind.halfW, halfL: kind.halfL, speed: 0 }, lane, turn: TURNS_FROM[0][0], onTurn: false, s: 0, v: 0, odo: 0, off: 0, off0: 0, off1: 0, offAt: 0, offLen: 1, x: 0, z: 0, yaw: 0, rx: 0, rz: 0, steer: 0, spin: 0, brake: false, left: false, right: false, mood: this.r.range(0.84, 1.12), hold: false, idle: 0, bored: 0, why: '', over: false, overTo: 0, dodge: false, bay: null, stand: 0, retry: 0, a: 0, far: 0, back: 0, backV: 0 });
+      const lane = LANES[0]; this.cars.push({ id: i, kind, seed: this.r.int(1, 1e9), cab: cabs.includes(kind), body: { x: 0, z: 0, yaw: 0, halfW: kind.halfW, halfL: kind.halfL, speed: 0 }, lane, turn: TURNS_FROM[0][0], onTurn: false, s: 0, v: 0, odo: 0, off: 0, off0: 0, off1: 0, offAt: 0, offLen: 1, x: 0, z: 0, yaw: 0, rx: 0, rz: 0, steer: 0, spin: 0, brake: false, left: false, right: false, mood: this.r.range(0.84, 1.12), hold: false, idle: 0, wait: 0, bored: 0, why: '', over: false, overTo: 0, dodge: false, bay: null, stand: 0, retry: 0, a: 0, far: 0, back: 0, backV: 0 });
     }
   }
 
@@ -71,8 +71,8 @@ export class Traffic {
     this.t = t; this.focus = focus; if (!this.born) { this.born = true; for (const c of this.cars) this.settle(c, focus, null); }
     const n = Math.max(1, Math.ceil(dt / (1 / 30) - 0.01)), h = dt / n;
     for (let i = 0; i < n && h > 0; i++) { for (const c of this.cars) this.think(c, h, focus, player, walkers); for (const c of this.cars) this.go(c, h); }
-    // Whoever is far away and behind houses comes back where he will be met soon. One at a time.
-    this.moved -= dt; if (this.moved <= 0) { let worst: Car | null = null; for (const c of this.cars) { c.far = Math.hypot(c.x - focus.x, c.z - focus.z); if (c.far > 150 && !c.onTurn && !c.hold && (!worst || c.far > worst.far) && this.unseen(c.x, c.z, c.yaw, eye)) worst = c; } if (worst && this.settle(worst, focus, eye)) this.moved = 0.8; else this.moved = 0.25; }
+    // Whoever is far away and behind houses comes back where he will be met soon, and so does whoever is stuck there. One at a time.
+    this.moved -= dt; if (this.moved <= 0) { let worst: Car | null = null; for (const c of this.cars) { c.far = Math.hypot(c.x - focus.x, c.z - focus.z); if (c.wait > 45 && c.stand === 0) c.far += 1000; if ((c.far > 1000 || (c.far > 150 && !c.onTurn && !c.hold)) && (!worst || c.far > worst.far) && this.unseen(c.x, c.z, c.yaw, eye)) worst = c; } if (worst && this.settle(worst, focus, eye)) this.moved = 0.8; else this.moved = 0.25; }
   }
   private unseen(x: number, z: number, yaw: number, eye: { x: number; z: number }) { const dx = Math.sin(yaw) * 4, dz = Math.cos(yaw) * 4; return hidden(eye.x, eye.z, x, z) && hidden(eye.x, eye.z, x + dx, z + dz) && hidden(eye.x, eye.z, x - dx, z - dz); }
 
@@ -85,7 +85,7 @@ export class Traffic {
       if ((focus.x - x) * w.x + (focus.z - z) * w.z < -20 && i < 30) continue; // rather coming than leaving
       if (eye && !this.unseen(x, z, w.yaw, eye)) continue;
       if (this.cars.some((o) => o !== c && (Math.hypot(o.x - x, o.z - z) < 17 || (o.over && facing(o.lane, lane))))) continue;
-      Object.assign(c, { lane, onTurn: false, s, v: eye ? 6 : r.range(3, 7), off: 0, off0: 0, off1: 0, hold: false, idle: 0, bored: 0, over: false, dodge: false, bay: null, stand: 0, retry: 0, yaw: w.yaw, steer: 0, a: 0, back: 0, backV: 0 });
+      Object.assign(c, { lane, onTurn: false, s, v: eye ? 6 : r.range(3, 7), off: 0, off0: 0, off1: 0, hold: false, idle: 0, wait: 0, bored: 0, over: false, dodge: false, bay: null, stand: 0, retry: 0, yaw: w.yaw, steer: 0, a: 0, back: 0, backV: 0 });
       this.choose(c, focus); this.at(c, 0, p); c.rx = p.x - p.dx * c.kind.wheelbase; c.rz = p.z - p.dz * c.kind.wheelbase; this.pose(c, 0); return true;
     }
     return false;
@@ -154,7 +154,7 @@ export class Traffic {
     }
     const g = this.personGap(c, walkers); if (g < 40) heed(g, 0, 1.7, 0.7, 'person');
 
-    const waits = (why as Why) === 'light' || (why as Why) === 'stop'; c.a = Math.max(a, -8); c.why = why; c.idle = c.v < 0.15 && c.stand === 0 && !waits ? c.idle + dt : c.v > 1 ? 0 : c.idle; c.bored = slow < want * 0.55 && !waits ? c.bored + dt : Math.max(0, c.bored - dt * 2);
+    const waits = (why as Why) === 'light' || (why as Why) === 'stop'; c.a = Math.max(a, -8); c.why = why; c.idle = c.v < 0.15 && c.stand === 0 && !waits ? c.idle + dt : c.v > 1 ? 0 : c.idle; c.wait = c.v < 0.3 ? c.wait + dt : c.v > 1 ? 0 : c.wait; c.bored = slow < want * 0.55 && !waits ? c.bored + dt : Math.max(0, c.bored - dt * 2);
     if (c.bay && c.stand === 0 && c.idle > 5) c.bay = null;
     if ((c.retry -= dt) <= 0 && !c.bay && !c.back) { c.retry = 0.6; this.stir(c, player, focus); }
 
@@ -305,7 +305,7 @@ export class Traffic {
   // ---- moving ----
 
   private go(c: Car, dt: number) {
-    if (c.back > 0) { c.backV = Math.min(0.9, c.backV + 0.6 * dt, Math.sqrt(1.2 * c.back) + 0.02); const d = Math.min(c.back, c.backV * dt); c.v = 0; if (this.touches(c, -d) || c.s - d < 0.2 || this.cars.some((o) => !o.onTurn && o.lane === c.lane && o.s < c.s && !o.back && c.s - this.tail(c) - o.s - this.nose(o) < 1.3)) c.back = 0; else { c.back -= d; c.s -= d; c.odo -= d; c.offAt -= d; this.pose(c, -d); c.body.speed = -c.backV; } if (c.back < 0.01) c.back = c.backV = 0; return; }
+    if (c.back > 0) { c.backV = Math.min(0.9, c.backV + 0.6 * dt, Math.sqrt(1.2 * c.back) + 0.02); const d = Math.min(c.back, c.backV * dt); c.v = 0; if (this.touches(c, -d) || this.backs(c, d) || c.s - d < 0.2 || this.cars.some((o) => !o.onTurn && o.lane === c.lane && o.s < c.s && !o.back && c.s - this.tail(c) - o.s - this.nose(o) < 1.3)) c.back = 0; else { c.back -= d; c.s -= d; c.odo -= d; c.offAt -= d; this.pose(c, -d); c.body.speed = -c.backV; } if (c.back < 0.01) c.back = c.backV = 0; return; }
     if (c.v > 0 && this.touches(c, c.v * dt)) c.v = c.v > 1.5 && this.gap > 0.03 ? c.v - Math.min(c.v, 16 * dt) : 0;
     c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.03 && c.a <= 0.02) c.v = 0; const ds = c.v * dt; c.s += ds; c.odo += ds;
     if (!c.onTurn && c.s > c.lane.length) { c.s -= c.lane.length; c.onTurn = true; c.hold = true; }
@@ -315,6 +315,11 @@ export class Traffic {
     c.off = this.offAt(c, c.odo); if (c.odo >= c.offAt + c.offLen) c.off0 = c.off1; this.pose(c, ds);
   }
 
+  /** Rolling back `d`: would the tail come up to somebody who is not rolling back himself, whichever lane he belongs to? */
+  private backs(c: Car, d: number): boolean {
+    probe.x = c.x + Math.sin(c.yaw) * d; probe.z = c.z + Math.cos(c.yaw) * d; probe.yaw = c.yaw; probe.halfW = c.kind.halfW; probe.halfL = c.kind.halfL;
+    return this.cars.some((o) => o !== c && !(o.back > 0 && o.lane === c.lane) && Math.abs(o.x - c.x) + Math.abs(o.z - c.z) < 10 && apart(probe, o.body) < Math.min(0.5, apart(c.body, o.body)));
+  }
   /** Would these few centimetres bring the body right up to somebody? The last word, whatever was decided before. */
   private touches(c: Car, ds: number): boolean {
     let near = this.him !== null && Math.abs(this.him.x - c.x) + Math.abs(this.him.z - c.z) < 9; if (!near) for (const w of this.folk) if (Math.abs(w.x - c.x) + Math.abs(w.z - c.z) < 5.5) { near = true; break; } if (!near) return false;

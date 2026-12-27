@@ -44,7 +44,7 @@ export function van(lod: Lod) {
   c.seamA.push(c.onSide((x, y) => inside(0.06, x - 1.52 + 0.0 * y, 0.46 - x, 0.47 - y, b.under(x, y) + 0.03, 0.47 - Math.hypot(x - 1.72, y - 0.35))), (x, y, z) => Math.max(inside(0.06, z - 0.8, b.back(x, z) - 2.62, 2.08 - x), 0.85 - y), (x, y, z) => Math.max(z, x + 2.6, 0.68 - y, y - 2.2));
   c.seamB.push(c.onSide((x, y) => inside(0.06, x - 0.42, -0.94 - x, 0.47 - y, y - 2.12)), (x, y, z) => Math.max(inside(0.05, z - 0.845, 0.68 - y, y - 2.2), x + 2.6));
 
-  c.raise(cageFor(VAN, 17)); c.wells(); c.mirror(1.62, 1.32, { w: 0.2, h: 0.32, d: 0.1, shell: M.Trim }); c.handle(1.02, 1.05, M.Trim, 0.2); c.handle(0.2, 1.05, M.Trim, 0.2); c.plate(0.52, 1); c.plate(0.72, -1); c.discs();
+  c.raise(cageFor(VAN, 17)); c.wells(); c.skirt(0.35, 0.47, 0.55, 0.014); c.mirror(1.62, 1.32, { w: 0.2, h: 0.32, d: 0.1, shell: M.Trim }); c.handle(1.02, 1.05, M.Trim, 0.2); c.handle(0.2, 1.05, M.Trim, 0.2); c.plate(0.52, 1); c.plate(0.72, -1); c.discs();
   c.wipers(2.03, [{ z: -0.55, to: 0.0, long: 0.72 }, { z: 0.35, to: 0.45, long: 0.62 }]);
   c.cabin({ floor: 0.5, dash: 1.5, hip: 0.92, rows: [0.78], bench: 9, back: 0.36, head: 2.0, seat: 0.62, bulk: true });
 
