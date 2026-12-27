@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import type { N } from './bake';
 import { LAYER } from './types';
 // three's node types fight more than they help, so shader code is untyped on purpose.
-const { Fn, float, reflectVector, uniform, vec3, positionWorld } = TSL as any;
+const { Fn, cos, cross, cubeTexture, float, interleavedGradientNoise, log2, materialEnvRotation, reflectVector, screenCoordinate, sin, uniform, vec3, positionWorld } = TSL as any;
 
 
 /**
@@ -39,13 +39,13 @@ export class Probe {
     for (let i = 0; i < (all ? 6 : this.facesPerFrame); i++) {
       this.target.texture.generateMipmaps = this.face === 5;
       r.setRenderTarget(this.target, this.face); r.render(this.scene, this.rig.children[this.face] as THREE.Camera);
-      this.face = (this.face + 1) % 6; if (this.face === 0) (this.target.texture as N).needsPMREMUpdate = true;
+      this.face = (this.face + 1) % 6;
     }
     r.setRenderTarget(was); r.toneMapping = tone; this.hidden.forEach((o, i) => (o.visible = seen[i]));
   }
 
   /** For `material.envNode` of car paint, chrome and glass. */
-  env(): N { return new CanyonNode(this.target.texture, this); }
+  env(): N { return new CanyonNode(this); }
 
   /** Where a ray from this point of the surface leaves the canyon, seen from the middle of the picture. */
   bend(dir: N): N {
@@ -62,12 +62,23 @@ export class Probe {
 const isSoft = (builder: N) => { const level = builder.context.getTextureLevel?.(); return level?.isConstNode === true && level.value === 1; };
 const Base = (THREE as N).PMREMNode as new (value: THREE.Texture) => N;
 class MirrorOnly extends Base { setup(builder: N) { this.updateBefore(builder); return isSoft(builder) ? vec3(0) : super.setup(builder); } }
-class CanyonNode extends Base {
-  constructor(value: THREE.Texture, private probe: Probe) { super(value); }
+/**
+ * The live picture is new every other frame, too often to blur it properly for every roughness as three does (4 ms each time).
+ * A rough surface instead takes four looks round its mirror direction, in a coarser copy; the pattern turns from pixel to
+ * pixel, and the frames before smooth it out.
+ */
+class CanyonNode extends (THREE as N).Node {
+  constructor(private probe: Probe) { super('vec3'); }
+  static get type() { return 'CanyonNode'; }
   setup(builder: N) {
-    this.updateBefore(builder); if (isSoft(builder)) return vec3(0);
-    const plain = builder.context.getUV; this.uvNode = this.probe.bend(plain ? plain(this, builder) : reflectVector);
-    const out = super.setup(builder); this.uvNode = null; return vec3(out).mul(this.probe.gain);
+    if (isSoft(builder)) return vec3(0);
+    const { getUV, getTextureLevel } = builder.context, dir = this.probe.bend(getUV ? getUV(this, builder) : reflectVector), rough = float(getTextureLevel ? getTextureLevel(this) : 0), map = this.probe.target.texture, size = this.probe.target.width;
+    return Fn(() => {
+      const d = vec3(materialEnvRotation.mul(dir)).toVar(), cone = rough.mul(rough).mul(1.25).toVar(), lod = log2(cone.mul(size * 0.64).max(1)).toVar(), side = cross(d, d.y.abs().greaterThan(0.9).select(vec3(1, 0, 0), vec3(0, 1, 0))).normalize().toVar(), up = cross(side, d).toVar();
+      const turn = interleavedGradientNoise(screenCoordinate.xy).mul(Math.PI / 2).toVar(), sum = vec3(0).toVar();
+      for (let i = 0; i < 4; i++) { const a = turn.add((i * Math.PI) / 2), r = cone.mul(i % 2 ? 0.45 : 0.95); sum.addAssign(cubeTexture(map, d.add(side.mul(cos(a).mul(r))).add(up.mul(sin(a).mul(r)))).level(lod).rgb); }
+      return sum.mul(0.25).mul(this.probe.gain);
+    })();
   }
 }
 
