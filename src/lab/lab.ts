@@ -43,10 +43,13 @@ export class Lab {
 export type LabPage = (engine: Engine) => Promise<Lab> | Lab;
 
 export async function runLab(name: string) {
-  const pages = import.meta.glob<{ default: LabPage }>('./*.ts'), q = new URLSearchParams(location.search), page = pages[`./${name}.ts`];
-  if (!page) { document.body.textContent = 'No such lab: ' + name + '. There are: ' + Object.keys(pages).join(' '); return; }
-  const engine = await Engine.create(document.body, (q.get('q') as Quality) ?? 'high'), lab = await (await page()).default(engine);
-  Object.assign(window, { lab, THREE, look: lab.look.bind(lab), cost: lab.cost.bind(lab) });
-  lab.world.scene.updateMatrixWorld(true); if (!lab.world.scene.environmentNode) lab.world.capture([0, 3, 0]);
-  lab.start(); await new Promise((r) => setTimeout(r, 1200)); Object.assign(window, { ready: true });
+  const fail = (e: unknown) => { const failed = e instanceof Error ? e.stack ?? e.message : String(e); document.body.textContent = failed; Object.assign(window, { failed }); };
+  try {
+    // A plain address, not import.meta.glob: the dev server would remember the list from its first look and miss new pages.
+    const q = new URLSearchParams(location.search), page = (await import(/* @vite-ignore */ `${location.origin}/src/lab/${name}.ts`)) as { default: LabPage };
+    const engine = await Engine.create(document.body, (q.get('q') as Quality) ?? 'high'), lab = await page.default(engine);
+    Object.assign(window, { lab, THREE, look: lab.look.bind(lab), cost: lab.cost.bind(lab) });
+    lab.world.scene.updateMatrixWorld(true); if (!lab.world.scene.environmentNode) lab.world.capture([0, 3, 0]);
+    lab.start(); await new Promise((r) => setTimeout(r, 1200)); Object.assign(window, { ready: true });
+  } catch (e) { fail(e); }
 }

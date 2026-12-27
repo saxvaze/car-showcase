@@ -35,7 +35,7 @@ const size = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, he
 await send('Page.enable'); await send('Runtime.enable'); await size(1600, 900);
 await send('Page.navigate', { url: `http://localhost:${process.env.PORT ?? 5200}${path}` });
 const t0 = Date.now(); let ready = false;
-while (Date.now() - t0 < 120000) { if (await run('return !!window.ready')) { ready = true; break; } await pause(150); }
+while (Date.now() - t0 < 120000) { if (await run('return !!window.ready')) { ready = true; break; } const failed = await run('return window.failed'); if (failed) { console.log('PAGE FAILED ' + failed); clearTimeout(limit); quit(1); await pause(5000); } await pause(150); }
 console.log(ready ? `ready after ${((Date.now() - t0) / 1000).toFixed(1)} s` : 'NOT READY after 120 s');
 for (const [name, js, o = {}] of steps) {
   if (o.size) { await size(...o.size); await pause(200); }
