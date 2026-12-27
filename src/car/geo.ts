@@ -2,6 +2,9 @@ import * as THREE from 'three/webgpu';
 
 /** A small modelling kit: smooth surfaces from curves, cut to shape, plus swept and turned parts. No graphics here, only numbers. */
 
+/** `tag.x` of everything on the `lamps` part: headlamp, parking lamp and indicator, tail lamp bullet, ring round it, reversing lamp. */
+export const LAMP = { head: 0, park: 1, bullet: 2, ring: 3, reverse: 4 } as const;
+
 export type V3 = [number, number, number];
 export type V2 = [number, number];
 export type Surface = (u: number, v: number) => V3;

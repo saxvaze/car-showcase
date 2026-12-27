@@ -128,6 +128,7 @@ export class Ui {
     const { el } = this; this.car = car; say(el.year, String(car.year)); say(el.name, car.name); say(el.line, car.line); el.facts.replaceChildren(...car.facts.slice(0, 4).map((f) => h('div', '', h('dt', 'label', f.label), h('dd', '', f.value)))); this.tabs.set(car.category);
     const names = Object.fromEntries(car.paints.map((p) => [p.id, p.name])), next = new Choice('paints', 'Paint', car.paints.map((p) => ({ id: p.id, label: p.name, face: drawChip(p.swatch, 144, 84) })), (id) => { say(el.paintName, names[id]); this.on.paint?.(id); });
     this.choices[this.choices.indexOf(this.paints)] = next; this.paints = next; this.parts.garage?.querySelector('.slot')?.replaceChildren(next.el);
+    const fins = this.views?.items.get('fins'); if (fins) say(fins, car.views?.labels?.fins ?? 'Fins');
     const first = old('paint', ''), id = names[first] ? first : car.paints[0]?.id; if (id) { next.set(id); say(el.paintName, names[id]); }
     // More than one car in a category: a quiet row of names above the button.
     const same = this.data.cars.filter((c) => c.category === car.category); this.cars.replaceChildren(...(same.length < 2 ? [] : same.map((c) => { const b = button(c === car ? 'plain now' : 'plain', c.name, () => this.showCar(c, true)); return b; })));

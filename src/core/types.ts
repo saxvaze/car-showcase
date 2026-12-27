@@ -96,6 +96,13 @@ export interface Look {
 export interface Controls { throttle: number; brake: number; steer: number; handbrake: boolean }
 
 /** How the car moves, read by everything that looks or listens. */
+/** How a car drives and sounds. The defaults are the Cadillac (`NATURE` in `drive/car.ts`); top speed is the same for all: this is a stroll. */
+export interface Nature {
+  /** Pulls and brakes this many times as hard as the Cadillac. */ pull: number; brake: number;
+  /** How much the body squats, dips, leans and floats: 1 is a sofa, 0.3 a sports car. */ soft: number;
+  /** Turns of the engine a minute at rest and flat out, and how loud it is (1 is the Cadillac). */ idle: number; full: number; loud: number;
+}
+
 export interface CarState {
   /** On the ground, midway between the axles. */
   position: THREE.Vector3;
@@ -111,6 +118,8 @@ export interface CarState {
   throttle: number; brake: number; reverse: boolean;
   /** 0..1 idle to full. */
   rpm: number; gear: number;
+  /** Of the car this is; the Cadillac's when left out. `Drive` fills them in, so whoever sees the state knows the size and temper too. */
+  size?: CarModel['size']; nature?: Nature;
 }
 
 /** The lamps of a car. */
@@ -141,6 +150,11 @@ export interface CarEntry {
   line: string;
   facts: { label: string; value: string }[];
   paints: Paint[];
+  size: CarModel['size'];
+  /** Only what differs from the Cadillac. */
+  nature?: Partial<Nature>;
+  /** Garage views that this car needs elsewhere, and the name of the one called "Fins". */
+  views?: { labels?: { fins?: string }; shots?: Partial<Record<'whole' | 'front' | 'fins' | 'wheel' | 'cabin', { to?: [number, number, number]; angle?: number; up?: number; far?: number; fov?: number }>> };
   build(kit: Kit): Promise<CarModel>;
 }
 

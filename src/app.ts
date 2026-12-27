@@ -48,7 +48,7 @@ export class App {
 
   constructor(readonly engine: Engine, host: HTMLElement) {
     this.ui = new Ui(host, { categories: CATEGORIES, cars: CARS, maps: MAPS }, {
-      ready: () => { this.sound.unlock(); this.go('garage'); }, car: (id) => { this.carId = id; }, paint: (id) => { this.paint = id; keep.set('paint', id); this.showCar.setPaint(id); }, view: (v) => this.showroom.goTo(v),
+      ready: () => { this.sound.unlock(); this.go('garage'); }, car: (id) => void this.choose(id), paint: (id) => { this.paint = id; keep.set('paint', id); this.showCar.setPaint(id); }, view: (v) => this.showroom.goTo(v),
       toMaps: () => this.go('maps'), toGarage: () => this.go('garage'), drive: () => void this.enter(), resume: () => this.go(this.city && this.mode === 'menu' ? 'drive' : this.mode), quit: () => this.go('garage'), menu: () => this.go('menu'),
       quality: (q) => this.setQuality(q), volume: (v) => { this.sound.volume = v; keep.set('volume', String(v)); }, camera: (name) => { if (name === 'cinema') this.setFilm(true); else { this.setFilm(false); this.cam.mode = name as CameraMode; } },
     });
@@ -62,15 +62,22 @@ export class App {
 
   /** The showroom first: it is small and there within a moment. The city is built when it is chosen. */
   async open() {
-    const { engine } = this, paints = CARS[0].paints, last = keep.get('paint'); if (paints.some((p) => p.id === last)) this.paint = last!;
-    this.garage = await createGarage(engine); this.showCar = await CARS[0].build(this.garage.world.kit); this.showCar.setPaint(this.paint); this.garage.setCar(this.showCar);
-    this.showroom = new GarageCamera(this.garage.world.camera, () => this.garage.yaw); this.ui.settings({ quality: engine.quality, volume: this.sound.volume, paint: this.paint });
+    const { engine } = this; this.garage = await createGarage(engine);
+    this.showroom = new GarageCamera(this.garage.world.camera, () => this.garage.yaw); await this.choose(this.carId); this.ui.settings({ quality: engine.quality, volume: this.sound.volume, paint: this.paint });
     (engine.renderer as unknown as { onDeviceLost: (info: { reason?: string | null; message?: string }) => void }).onDeviceLost = (info) => {
       if (info.reason === 'destroyed') return; console.error('Graphics device lost:', info.message);
       engine.renderer.setAnimationLoop(null); this.sound.volume = 0; this.mode = 'problem'; this.input.enabled = false; this.ui.problem('The lights went out', 'The graphics card stopped answering. Reload the page to drive on.');
     };
     await this.garage.world.prepare(); this.garage.reveal(); this.go('title');
     this.last = performance.now(); engine.renderer.setAnimationLoop(() => { const now = performance.now(), dt = (now - this.last) / 1000; this.last = now; if (!this.held) this.frame(dt); });
+  }
+
+  private shown = new Map<string, CarModel>();
+  /** Drives another car onto the table. It keeps the last colour if it comes in that. */
+  private async choose(id: string) {
+    const entry = CARS.find((c) => c.id === id)!, last = keep.get('paint'); this.carId = id; this.paint = (entry.paints.find((p) => p.id === last) ?? entry.paints[0]).id;
+    const model = this.shown.get(id) ?? await entry.build(this.garage.world.kit); this.shown.set(id, model); if (this.carId !== id) return;
+    this.showCar = model; model.setPaint(this.paint); this.garage.setCar(model); this.showroom.use(entry.views?.shots);
   }
 
   go(mode: Mode) {
@@ -92,9 +99,9 @@ export class App {
     if (!this.city) {
       this.ui.loading(0, 'Opening the garage door');
       try { this.city = await createCity(this.engine, CARS.find((c) => c.id === this.carId)!, this.paint, (share, label) => this.ui.loading(share, label)); } catch (e) { console.error(e); this.mode = 'problem'; this.ui.problem('The city did not open', 'Something went wrong while it was being built. Reload the page to try again.'); return; }
-      this.drive = new Drive(this.city.car.size); this.cinema = new Cinema(this.city.world); this.city.people.onFlash = (at) => this.sound.shutter(at);
-    } else this.city.car.setPaint(this.paint);
-    this.drive!.reset(START.x, START.z, START.yaw); this.cam = new PlayerCamera(); this.cam.anchors = this.city.car.anchors; this.lamps = true; this.fade = 0; this.last = performance.now(); this.go('drive');
+      this.cinema = new Cinema(this.city.world); this.city.people.onFlash = (at) => this.sound.shutter(at);
+    } else await this.city.setCar(CARS.find((c) => c.id === this.carId)!, this.paint);
+    this.drive = new Drive(this.city.entry.size, this.city.entry.nature); this.cinema!.anchors = this.city.car.anchors; this.drive.reset(START.x, START.z, START.yaw); this.cam = new PlayerCamera(); this.cam.anchors = this.city.car.anchors; this.lamps = true; this.fade = 0; this.last = performance.now(); this.go('drive');
   }
 
   /** One frame of whatever is on. */

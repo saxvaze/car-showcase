@@ -1,5 +1,4 @@
-import { aim, even, mix3, place, range, type Shape, sub, through, twice, unit, type Tag, type V2, type V3 } from './geo';
-import { LAMP } from './front';
+import { aim, even, mix3, place, range, type Shape, sub, through, twice, unit, type Tag, type V2, type V3, LAMP } from '../geo';
 import { LINE, upper } from './shape';
 
 export const POD: V3 = [0.838, 0.545, 2.95];

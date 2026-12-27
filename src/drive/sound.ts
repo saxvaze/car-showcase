@@ -2,13 +2,14 @@ import { EL, PLAZA, STREETS } from '../city/plan';
 import { clamp, rng, smooth } from '../core/math';
 import type { CarState, Frame } from '../core/types';
 import { blinks } from './blink';
+import { NATURE } from './car';
 
 /** What the picture knows and the car does not. */
 export interface Heard { train?: { z: number; on: boolean } | null; muted?: boolean; left?: boolean; right?: boolean }
 interface At { x: number; y: number; z: number }
 
 /** Engine speed the loops are written at; they are played faster and slower from there. */
-const REV = 1000, IDLE = 470, FULL = 2700;
+const REV = 1000;
 /** Which bank fires when in an American V8 (1-8-4-3-6-5-7-2). Never evenly left and right, and no two pipes equally long: that is the burble. */
 const BANK = [0, 1, 1, 0, 1, 0, 0, 1], EACH = [1, 0.72, 1.12, 0.9, 0.66, 1.18, 0.8, 1.04], LATE = [0, 0.09, -0.03, 0.05, 0.13, -0.05, 0.07, 0];
 
@@ -105,8 +106,8 @@ export class Sound {
     const v = Math.abs(s.speed), pace = v / 16.7, load = clamp(s.throttle, 0, 1), t = f.t, x = s.position.x, z = s.position.z, { last } = this;
 
     // Engine. At idle it never quite settles.
-    const lope = (Math.sin(t * 5.1) * 0.5 + Math.sin(t * 8.3 + 1) * 0.3 + Math.sin(t * 2.2) * 0.4) * (1 - smooth(0.02, 0.18, s.rpm)), rate = (IDLE + (FULL - IDLE) * s.rpm + lope * 11) / REV; set(m.soft.playbackRate, rate, 0.03); set(m.hard.playbackRate, rate, 0.03);
-    set(m.softG.gain, 0.62 - 0.32 * load); set(m.hardG.gain, 0.06 + 0.62 * load); set(m.open.frequency, 330 + 620 * load + 620 * s.rpm, 0.07); set(m.v8.gain, 0.26 * (0.62 + 0.42 * load + 0.2 * s.rpm + lope * 0.05)); set(m.intake.gain, 0.05 * load * (0.3 + s.rpm));
+    const lope = (Math.sin(t * 5.1) * 0.5 + Math.sin(t * 8.3 + 1) * 0.3 + Math.sin(t * 2.2) * 0.4) * (1 - smooth(0.02, 0.18, s.rpm)), own = s.nature ?? NATURE, rate = (own.idle + (own.full - own.idle) * s.rpm + lope * 11) / REV; set(m.soft.playbackRate, rate, 0.03); set(m.hard.playbackRate, rate, 0.03);
+    set(m.softG.gain, 0.62 - 0.32 * load); set(m.hardG.gain, 0.06 + 0.62 * load); set(m.open.frequency, 330 + 620 * load + 620 * s.rpm, 0.07); set(m.v8.gain, 0.26 * own.loud * (0.62 + 0.42 * load + 0.2 * s.rpm + lope * 0.05)); set(m.intake.gain, 0.05 * load * (0.3 + s.rpm));
     // Foot off the pedal: the exhaust breathes out.
     if (last.throttle - load > 0.002 && s.rpm > 0.15) this.sigh = Math.min(1, this.sigh + (last.throttle - load) * 2.2); this.sigh *= Math.exp(-dt / 0.55); set(m.sigh.gain, 0.16 * this.sigh * (0.4 + s.rpm)); last.throttle = load;
 

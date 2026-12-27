@@ -1,4 +1,4 @@
-import { add, aim, even, place, range, type Shape, through, type Tag, type V2, type V3 } from './geo';
+import { add, aim, even, place, range, type Shape, through, type Tag, type V2, type V3 } from '../geo';
 import { onRow, LINE, roof, screenFoot, sideGlass } from './shape';
 
 /** Leather tags: how light it is, how strong the pleats are, occlusion, spare. */

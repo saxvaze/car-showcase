@@ -1,4 +1,4 @@
-import { add, even, range, type Shape, through, type Tag, type V2, type V3 } from './geo';
+import { add, even, range, type Shape, through, type Tag, type V2, type V3 } from '../geo';
 import { AXLE, lower, onSide, stationAt, type Spot } from './shape';
 
 /** How far out the painted skin is here. */

@@ -2,13 +2,13 @@ import { LANES, WAY, type Lane } from '../city/plan';
 import { clamp, turn } from '../core/math';
 import type { Obstacle } from '../core/types';
 import { Track, type Spot } from './route';
-import { HERO, apart, boxKerb, footprint, type Box } from './shape';
+import { HERO, apart, boxKerb, footprint, type Box, type Size } from './shape';
 
 /**
  * Finds a way for the car from any position, however awkward, onto a lane: forwards, backwards, in several moves if need be.
  * A search over short arcs. From every position it reaches, it tries whether simply steering onto a lane works from there.
  */
-const L = HERO.wheelbase, BEND = 0.158, MOVE = 1.5, CELL = 0.7, TURNS = 20;
+const BEND = 0.158, MOVE = 1.5, CELL = 0.7, TURNS = 20;
 interface Node { x: number; z: number; yaw: number; dir: 1 | -1; k: number; cost: number; guess: number; room: number; from: Node | null; path: Spot[] }
 export interface Plan { tracks: Track[]; lane: Lane; /** Metre of the lane where the last track ends (back axle). */ s: number }
 
@@ -18,13 +18,13 @@ export class Planner {
   private open: Node[] = []; private best = new Map<number, number>(); private cars: Obstacle[];
 
   /** `x, z` is the back axle. */
-  constructor(x: number, z: number, yaw: number, cars: Obstacle[]) {
+  constructor(x: number, z: number, yaw: number, cars: Obstacle[], private size: Size = HERO) {
     this.cars = cars.filter((c) => Math.hypot(c.x - x, c.z - z) < 34 && Math.abs(c.speed) < 0.6); this.open.push({ x, z, yaw, dir: 1, k: 0, cost: 0, guess: 0, room: this.room(x, z, yaw), from: null, path: [] });
   }
 
   /** How much more space there is than there has to be. Kerbs may be approached closer than cars. */
   private room(x: number, z: number, yaw: number): number {
-    footprint(HERO, x - (Math.sin(yaw) * L) / 2, z - (Math.cos(yaw) * L) / 2, yaw, body); let d = boxKerb(body) - 0.16; for (const c of this.cars) if (Math.abs(c.x - body.x) + Math.abs(c.z - body.z) < 11) d = Math.min(d, apart(body, c) - 0.42); return d;
+    const L = this.size.wheelbase; footprint(this.size, x - (Math.sin(yaw) * L) / 2, z - (Math.cos(yaw) * L) / 2, yaw, body); let d = boxKerb(body) - 0.16; for (const c of this.cars) if (Math.abs(c.x - body.x) + Math.abs(c.z - body.z) < 11) d = Math.min(d, apart(body, c) - 0.42); return d;
   }
 
   /** Works on it for a while. Call it again until `done`. */

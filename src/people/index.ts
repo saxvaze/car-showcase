@@ -3,6 +3,7 @@ import { kerbAt } from '../city/plan';
 import { paveY } from '../city/street/layout';
 import { rng, smooth } from '../core/math';
 import type { Frame, Kit, Obstacle, Part } from '../core/types';
+import { HERO, footprint } from '../drive/shape';
 import { CAST, WEARS, type Kind } from './cast';
 import { Cut, type V3 } from './geo';
 import { paintFace } from './head';
@@ -45,7 +46,7 @@ export async function createPeople(kit: Kit): Promise<Part & { onFlash?: (at: TH
     object: group, crowd, persons, stage,
     update(f) {
       const { dt } = f; d.bones.copyWithin(half, 0, half);
-      if (f.car) { const c = f.car; car.x = c.position.x + Math.sin(c.yaw) * 0.28; car.z = c.position.z + Math.cos(c.yaw) * 0.28; car.yaw = c.yaw; car.speed = c.speed; }
+      if (f.car) { const c = f.car; footprint(c.size ?? HERO, c.position.x, c.position.z, c.yaw, car); car.speed = c.speed; }
       crowd.step({ t: f.t, dt, focus: f.focus, eye: f.eye, car: f.car ? car : null, vehicles: f.vehicles });
       f.walkers.length = 0; let glow = 0;
       for (const w of crowd.all) {

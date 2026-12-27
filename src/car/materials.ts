@@ -2,12 +2,11 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { N } from '../core/bake';
 import type { CarLights, Kit, Paint } from '../core/types';
-import { atlas } from './atlas';
-import { LAMP } from './front';
+import { LAMP } from './geo';
 // three's node types fight more than they help, so shader code is untyped on purpose.
 const { Fn, attribute, clearcoatNormalView, float, floor, fract, faceDirection, fwidth, mix, modelViewMatrix, normalView, positionLocal, positionView, positionViewDirection, smoothstep, select, sin, texture, uniform, uv, vec2, vec3, vec4, dot, mx_noise_vec3 } = TSL as any;
 
-interface Recipe extends Paint { /** Looking straight at it, and along it. */ face: string; edge: string; flake: string; metal: number; rough: number }
+export interface Recipe extends Paint { /** Looking straight at it, and along it. */ face: string; edge: string; flake: string; metal: number; rough: number }
 /** Metallic colours: the light passes through more lacquer at a flat angle, so the edges run deeper. */
 export const RECIPES: Recipe[] = [
   { id: 'ruby', name: 'Ruby Metallic', swatch: '#8f0c1a', face: '#c4041a', edge: '#5e020e', flake: '#ff5a50', metal: 0.6, rough: 0.235 },
@@ -17,6 +16,23 @@ export const RECIPES: Recipe[] = [
   { id: 'emerald', name: 'Emerald', swatch: '#0c4a33', face: '#0a6a45', edge: '#02180f', flake: '#8dffc9', metal: 0.88, rough: 0.235 },
 ];
 
+/** What the interface needs to know of them. */
+export const swatches = (list: Recipe[]): Paint[] => list.map(({ id, name, swatch }) => ({ id, name, swatch }));
+
+/** What differs from car to car; see `Design`. */
+interface Dress { paints: Recipe[]; art: THREE.Texture; hide: [number, number, number] }
+
+/**
+ * The vertex attribute `tag` (x, y, z, w) means something else on every part:
+ * - paint: metres to the nearest gap between panels (the shader draws the groove; 1 is far away), shade 0..1 (1 is open), -, -
+ * - chrome: roughness added, -, -, -
+ * - dark: colour as linear r, g, b, and roughness
+ * - hide: brightness, how deep the pleats are 0..1 (they run along uv.x in metres), shade 0..1, -
+ * - glass: tint 0..1, -, -, -
+ * - lamps: which one (`LAMP`), for the parking lamp 1 if it is also the indicator and 0.5 if not, -, -; uv -1..1 across the lens
+ * - rubber (tyre): white wall 0 or 1, tread 0 or 1, 0 rubber / 1 picture / 2 red rim / 3 iron, -; uv: once round, metres outwards from the wheel's middle plane
+ * - decal: how much it glows with the headlamps on 0..1 (0 is stamped metal), -, -, -; uv into the picture
+ */
 const tag: N = attribute('tag', 'vec4');
 /** 1 below `a`, 0 above `b`. (smoothstep with its ends swapped is undefined on some graphics chips.) */
 const fall = (a: N, b: N, x: N): N => smoothstep(a, b, x).oneMinus();
@@ -35,8 +51,8 @@ export interface Materials {
   setPaint(id: string): void; setLights(l: CarLights): void;
 }
 
-export function materials(kit: Kit): Materials {
-  const env = () => kit.probe.env(), art = atlas();
+export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress): Materials {
+  const env = () => kit.probe.env();
 
   // ---- paint
   const face = uniform(new THREE.Color()), edge = uniform(new THREE.Color()), spark = uniform(new THREE.Color()), metal = uniform(0.86), rough = uniform(0.33);
@@ -69,7 +85,7 @@ export function materials(kit: Kit): Materials {
   // ---- leather: fine grain, pleats where wanted
   const hide = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, side: THREE.DoubleSide });
   const at = positionLocal, grain = mx_noise_vec3(at.mul(420)).x.mul(0.00013).mul(fall(0.0004, 0.0011, at.fwidth().length())), pleat = sin(uv().x.mul(Math.PI * 2 / 0.052)).abs().oneMinus().pow(6).mul(tag.y);
-  hide.normalNode = bent(grain.sub(pleat.mul(0.004)), normalView); hide.colorNode = vec3(0.17, 0.0105, 0.02).mul(tag.x).mul(pleat.mul(0.6).oneMinus()); hide.roughnessNode = float(0.42).add(pleat.mul(0.2)); hide.aoNode = tag.z;
+  hide.normalNode = bent(grain.sub(pleat.mul(0.004)), normalView); hide.colorNode = vec3(r0, g0, b0).mul(tag.x).mul(pleat.mul(0.6).oneMinus()); hide.roughnessNode = float(0.42).add(pleat.mul(0.2)); hide.aoNode = tag.z;
 
   // ---- glass: only its reflections are added, and it darkens what is behind it a little. No second pass.
   const glass = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.015, ior: 2.15, transparent: true, depthWrite: false, side: THREE.FrontSide });
@@ -109,7 +125,7 @@ export function materials(kit: Kit): Materials {
 
   return {
     paint, chrome, dark, hide, glass, lamps, rubber, decal,
-    setPaint(id) { const p = RECIPES.find((x) => x.id === id) ?? RECIPES[0]; face.value.set(p.face); edge.value.set(p.edge); spark.value.set(p.flake); metal.value = p.metal; rough.value = p.rough; },
+    setPaint(id) { const p = paints.find((x) => x.id === id) ?? paints[0]; face.value.set(p.face); edge.value.set(p.edge); spark.value.set(p.flake); metal.value = p.metal; rough.value = p.rough; },
     setLights(l) { u.head.value = l.head ? 1 : 0; u.tail.value = l.head ? 1 : 0; u.brake.value = l.brake ? 1 : 0; u.reverse.value = l.reverse ? 1 : 0; u.left.value = l.left ? 1 : 0; u.right.value = l.right ? 1 : 0; },
   };
 }

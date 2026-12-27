@@ -14,15 +14,20 @@ function beam(): THREE.CanvasTexture {
 
 /** The light the player's car throws: one beam with a real shadow in front, a red glow behind. */
 export class Headlamps {
-  private beam: THREE.SpotLight; private tails: (THREE.PointLight | THREE.SpotLight)[]; private front: THREE.Vector3; private back: THREE.Vector3[];
+  private beam: THREE.SpotLight; private tails: (THREE.PointLight | THREE.SpotLight)[]; private front = new THREE.Vector3(); private back: THREE.Vector3[] = [];
   private v = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, private lamps: Lamps, model: CarModel, shadow: number) {
     this.beam = new THREE.SpotLight('#ffe9c8', 0, 60, 0.62, 0.5, 2); this.beam.map = beam(); this.beam.castShadow = true; this.beam.shadow.autoUpdate = false; this.beam.shadow.mapSize.set(shadow, shadow);
     this.beam.shadow.camera.near = 0.4; this.beam.shadow.bias = -0.0008; this.beam.shadow.normalBias = 0.03; this.beam.shadow.radius = 2; scene.add(this.beam, this.beam.target);
-    const h = model.anchors.headlamps; this.front = h.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(h.length || 1); this.front.z -= 0.25;
+    this.tails = [0, 1].map(() => lamps.add({ at: [0, -20, 0], color: '#ff1a0c', power: 0.1, reach: 7 })); this.fit(model);
+  }
+
+  /** Moves the lights to another car. */
+  fit(model: CarModel) {
+    const h = model.anchors.headlamps; h.reduce((a, b) => a.add(b), this.front.set(0, 0, 0)).divideScalar(h.length || 1); this.front.z -= 0.25;
     const t = model.anchors.taillamps, side = (s: number) => { const l = t.filter((p) => Math.sign(p.x) === s); const m = l.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(l.length || 1); m.z += 0.35; return m; };
-    this.back = [side(-1), side(1)]; this.tails = this.back.map(() => lamps.add({ at: [0, -20, 0], color: '#ff1a0c', power: 0.1, reach: 7 }));
+    this.back = [side(-1), side(1)];
   }
 
   /** Seen from the front, the beam would burn a white hole into the wet road, so from there (`eye`) it is turned down, as a film crew would. */

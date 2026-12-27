@@ -1,4 +1,4 @@
-import { coons, cross, even, keyed, net, outline, sub, through, unit, type Surface, type V2, type V3 } from './geo';
+import { coons, cross, even, keyed, net, outline, sub, through, unit, type Surface, type V2, type V3 } from '../geo';
 
 /**
  * The form of the 1959 Cadillac coupe as numbers: right-hand side only, metres, front at -z.

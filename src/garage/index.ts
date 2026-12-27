@@ -196,7 +196,7 @@ export async function createGarage(engine: Engine): Promise<Garage> {
   const garage: Garage = {
     world, spin: true, yaw: 0.0, autoFocus: true,
     setCar(model) {
-      if (car) { table.remove(car.root); } const first = !car; car = model; table.add(model.root); probe.hide(model.root); size.set(model.size.width / 2, model.size.height, model.size.length / 2); carHalf.value.set(size.x, size.z);
+      if (car) { table.remove(car.root); } const first = !car; car = model; table.add(model.root); probe.hide(model.root); world.clear(); dirty = 2; size.set(model.size.width / 2, model.size.height, model.size.length / 2); carHalf.value.set(size.x, size.z);
       // The model's origin lies midway between the axles; the table turns around the middle of the body.
       model.root.position.set(0, 0, model.size.length / 2 - model.size.frontOverhang - model.size.wheelbase / 2 > 0 ? -(model.size.length / 2 - model.size.frontOverhang - model.size.wheelbase / 2) : 0);
       there.value = 1; if (first) garage.reveal();

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { clamp, damp, smooth } from '../core/math';
-import type { CarModel, CarState, Controls, Obstacle } from '../core/types';
+import type { CarModel, CarState, Controls, Nature, Obstacle } from '../core/types';
 import { apart, boxKerb, footprint, hit, kerb, pointBox, type Box } from './shape';
 
 /**
@@ -10,6 +10,8 @@ import { apart, boxKerb, footprint, hit, kerb, pointBox, type Box } from './shap
 const H = 1 / 120;
 /** 60 km/h: this is a stroll, not a race. */
 export const TOP = 60 / 3.6;
+/** The Cadillac's; other cars name only what they do differently. */
+export const NATURE: Nature = { pull: 1, brake: 1, soft: 1, idle: 470, full: 2700, loud: 1 };
 const BACK = 3.4, LOCK = 0.55, SIDEWAYS = 3;
 /** Full brakes and what the car dares to do by itself, m/s2. */
 export const BRAKE = 5.4;
@@ -35,6 +37,7 @@ export class Drive {
   readonly state: CarState = { position: new THREE.Vector3(), yaw: 0, speed: 0, steer: 0, spin: 0, pitch: 0, roll: 0, heave: 0, throttle: 0, brake: 0, reverse: false, rpm: 0, gear: 1 };
   /** It is braking by itself, for somebody or something. */
   guarding = false;
+  readonly nature: Nature;
   /** Its own footprint, for traffic and people. */
   readonly body: Obstacle;
   private now = new Float64Array(F.count); private was = new Float64Array(F.count);
@@ -44,7 +47,7 @@ export class Drive {
   private near: Obstacle[] = []; private folk: Obstacle[] = [];
   private at: Box = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0 }; private there: Box = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0 };
 
-  constructor(readonly size: CarModel['size']) { this.body = { x: 0, z: 0, yaw: 0, halfW: size.width / 2, halfL: size.length / 2, speed: 0 }; }
+  constructor(readonly size: CarModel['size'], own: Partial<Nature> = {}) { this.nature = { ...NATURE, ...own }; this.state.size = size; this.state.nature = this.nature; this.body = { x: 0, z: 0, yaw: 0, halfW: size.width / 2, halfL: size.length / 2, speed: 0 }; }
 
   /** Puts it down, at rest unless told to roll already. */
   reset(x: number, z: number, yaw: number, speed = 0) {
@@ -90,12 +93,12 @@ export class Drive {
     const up = this.gear === 1 ? 3.2 + 3.6 * this.push : 6.4 + 5 * this.push, down = this.gear === 3 ? 5 : 2;
     if (this.shift >= 1 && !this.reverse) { if (this.gear < 3 && v > up) { this.gear++; this.shift = 0; } else if (this.gear > 1 && v < down) { this.gear--; this.shift = 0.35; } }
     this.shift = Math.min(1, this.shift + H / 0.55); const slump = 1 - 0.4 * Math.sin(Math.PI * this.shift) ** 2, top = this.reverse ? BACK : TOP;
-    const force = this.push * pull(v) * (this.reverse ? 0.45 : slump) * clamp((top - v) / 1.1 + 0.22, 0, 1);
+    const force = this.push * pull(v) * this.nature.pull * (this.reverse ? 0.45 : slump) * clamp((top - v) / 1.1 + 0.22, 0, 1);
     const wheel = v / (this.reverse ? 6 : [8.5, 14, 24][this.gear - 1]); this.turbine = damp(this.turbine, wheel, 0.09, H);
     n[F.rpm] = clamp(this.turbine + this.push * 0.5 * Math.pow(Math.max(0, 1 - this.turbine), 1.5), 0, 1);
 
     // Brakes.
-    this.pedal = damp(this.pedal, stop, 0.055, H); const hand = c.handbrake ? 3.1 : 0, foot = this.pedal * BRAKE;
+    this.pedal = damp(this.pedal, stop, 0.055, H); const hand = c.handbrake ? 3.1 : 0, foot = this.pedal * BRAKE * this.nature.brake;
     n[F.brake] = guard > 0 ? Math.max(this.pedal, clamp(guard / BRAKE, 0.3, 1)) : this.pedal;
     const lose = Math.max(foot + hand, guard) + drag(v, this.push), s = v0 === 0 ? dir : Math.sign(v0);
     let next = v0 + force * dir * H; next = s > 0 ? Math.max(Math.min(next, 0), next - lose * H) : Math.min(Math.max(next, 0), next + lose * H);
@@ -182,16 +185,16 @@ export class Drive {
 
   /** The body on its springs: squats, dips, leans, and floats over the road a moment after the wheels. */
   private sink(v0: number) {
-    const n = this.now, { wheelbase: L, track: T } = this.size, v = n[F.v], c = Math.cos(n[F.yaw]), s = Math.sin(n[F.yaw]), lie = this.lie;
+    const n = this.now, { wheelbase: L, track: T } = this.size, { soft } = this.nature, v = n[F.v], c = Math.cos(n[F.yaw]), s = Math.sin(n[F.yaw]), lie = this.lie;
     this.surge = damp(this.surge, clamp((v - v0) / H, -8, 5), 0.035, H); this.sway = damp(this.sway, (v * v * Math.tan(n[F.steer])) / L, 0.05, H);
     if (v !== 0) {
       const at = (r: number, b: number) => bumps(n[F.x] + r * c + b * s, n[F.z] - r * s + b * c), fl = at(-T / 2, -L / 2), fr = at(T / 2, -L / 2), rl = at(-T / 2, L / 2), rr = at(T / 2, L / 2);
       lie[0] = (fl + fr + rl + rr) / 4; lie[1] = (fl + fr - rl - rr) / (2 * L); lie[2] = (fl + rl - fr - rr) / (2 * T);
     }
     const spring = (x: number, vx: number, to: number, w: number, z: number) => vx + (w * w * (to - x) - 2 * z * w * vx) * H;
-    this.dPitch = spring(n[F.pitch], this.dPitch, clamp(this.surge * 0.0062, -0.042, 0.03) + lie[1] * 0.8, 6, 0.34); n[F.pitch] += this.dPitch * H;
-    this.dRoll = spring(n[F.roll], this.dRoll, clamp(this.sway * 0.0125, -0.06, 0.06) + lie[2] * 0.7, 6.4, 0.36); n[F.roll] += this.dRoll * H;
-    this.dHeave = spring(n[F.heave], this.dHeave, lie[0] - Math.abs(this.sway) * 0.002, 6.8, 0.32); n[F.heave] += this.dHeave * H;
+    this.dPitch = spring(n[F.pitch], this.dPitch, clamp(this.surge * 0.0062, -0.042, 0.03) * soft + lie[1] * 0.8, 6, 0.34); n[F.pitch] += this.dPitch * H;
+    this.dRoll = spring(n[F.roll], this.dRoll, clamp(this.sway * 0.0125, -0.06, 0.06) * soft + lie[2] * 0.7, 6.4, 0.36); n[F.roll] += this.dRoll * H;
+    this.dHeave = spring(n[F.heave], this.dHeave, lie[0] - Math.abs(this.sway) * 0.002 * soft, 6.8, 0.32); n[F.heave] += this.dHeave * H;
   }
 }
 

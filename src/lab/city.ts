@@ -18,7 +18,7 @@ export default (async (engine) => {
   await part('people', async (k) => (await at('people')).createPeople(k));
   let t = performance.now();
   if (!skip.includes('car')) {
-    const { CARS } = await at('car'), car = await CARS[0].build(kit); car.setPaint(q.get('paint') ?? CARS[0].paints[0].id); world.scene.add(car.root); world.probe.hide(car.root); world.probe.gain.value = 2.8; times.car = Math.round(performance.now() - t);
+    const { CARS } = await at('car'), car = await (CARS as { id: string; paints: { id: string }[]; build: (k: unknown) => Promise<any> }[]).find((c) => c.id === (q.get('car') ?? CARS[0].id))!.build(kit); car.setPaint(q.get('paint') ?? CARS[0].paints[0].id); world.scene.add(car.root); world.probe.hide(car.root); world.probe.gain.value = 2.8; times.car = Math.round(performance.now() - t);
     const state = { position: new THREE.Vector3(x, 0, z), yaw, heave: 0, pitch: 0, roll: 0, speed: 0, steer: 0, brake: 0, throttle: 0, spin: 0, drop: [0, 0, 0, 0], reverse: false } as unknown as CarState, on = { head: true, brake: false, reverse: false, left: false, right: false }, lights = new Headlamps(world.scene, world.lamps, car, 2048);
     Object.assign(window, { car, state, on }); car.pose(state); car.setLights(on); world.frame.car = state; lab.onFrame = () => { world.frame.focus.copy(state.position); car.root.position.copy(state.position); car.root.rotation.y = state.yaw; car.pose(state); lights.update(state, on, world.camera.position); };
   }

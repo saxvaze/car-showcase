@@ -34,15 +34,19 @@ export class GarageCamera {
   private side = 0; private up = 0; private zoomed = 1; private wish = 1; private vSide = 0; private vUp = 0; private drift = 0;
   constructor(readonly camera: THREE.PerspectiveCamera, private facing: () => number = () => 0) { const a = facing(); this.from = { ...OPENING, a: OPENING.a + a, x: OPENING.x * Math.cos(a) + OPENING.z * Math.sin(a), z: OPENING.z * Math.cos(a) - OPENING.x * Math.sin(a) }; this.now = { ...this.from }; this.apply(); }
 
-  goTo(name: GarageView, seconds = 2.2) { if (!garageShots[name]) return; this.view = name; this.from = { ...this.now }; this.t = 0; this.long = Math.max(0.001, seconds); this.side = this.up = this.vSide = this.vUp = this.drift = 0; this.zoomed = this.wish = 1; this.idle = 0; }
+  private shots: Record<GarageView, GarageShot> = garageShots;
+  /** Some cars want to be looked at from elsewhere: what is given here replaces that part of the usual view. */
+  use(own: Partial<Record<GarageView, Partial<GarageShot>>> = {}) { this.shots = Object.fromEntries(Object.entries(garageShots).map(([k, s]) => [k, { ...s, ...own[k as GarageView] }])) as Record<GarageView, GarageShot>; }
+
+  goTo(name: GarageView, seconds = 2.2) { if (!this.shots[name]) return; this.view = name; this.from = { ...this.now }; this.t = 0; this.long = Math.max(0.001, seconds); this.side = this.up = this.vSide = this.vUp = this.drift = 0; this.zoomed = this.wish = 1; this.idle = 0; }
   /** Pixels a finger or the mouse moved. */
   drag(dx: number, dy: number) { const k = 0.0042 * clamp(this.camera.fov / 32, 0.6, 1.2); this.side -= dx * k; this.up += dy * k * 0.7; this.vSide = lerp(this.vSide, -dx * k * 60, 0.35); this.vUp = lerp(this.vUp, dy * k * 42, 0.35); this.idle = 0; this.hold(); }
   /** Wheel ticks, + is away. */
   zoom(d: number) { this.wish *= Math.exp(clamp(d, -120, 120) * 0.0011); this.idle = 0; this.hold(); }
-  private hold() { const { limits: l, up, far } = garageShots[this.view]; if (l.side < 180) this.side = clamp(this.side, -l.side * RAD, l.side * RAD); this.up = clamp(this.up, (l.up[0] - up) * RAD, (l.up[1] - up) * RAD); this.wish = clamp(this.wish, l.far[0] / far, l.far[1] / far); }
+  private hold() { const { limits: l, up, far } = this.shots[this.view]; if (l.side < 180) this.side = clamp(this.side, -l.side * RAD, l.side * RAD); this.up = clamp(this.up, (l.up[0] - up) * RAD, (l.up[1] - up) * RAD); this.wish = clamp(this.wish, l.far[0] / far, l.far[1] / far); }
 
   private goal(): Place {
-    const s = garageShots[this.view], yaw = s.tied ? this.facing() : 0, k = Math.cos(yaw), n = Math.sin(yaw), breath = this.drift;
+    const s = this.shots[this.view], yaw = s.tied ? this.facing() : 0, k = Math.cos(yaw), n = Math.sin(yaw), breath = this.drift;
     return { x: s.to[0] * k + s.to[2] * n, y: s.to[1], z: s.to[2] * k - s.to[0] * n, a: s.angle * RAD + yaw + this.side + Math.sin(this.clock * 0.19) * 0.055 * breath, up: s.up * RAD + this.up + Math.sin(this.clock * 0.13 + 1) * 0.014 * breath, far: s.far * this.zoomed * (1 + Math.sin(this.clock * 0.11) * 0.022 * breath), fov: s.fov };
   }
   update(dt: number) {

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { gapAt, lowerKeep, painted, upperKeep } from '../src/car/body';
-import { interior } from '../src/car/cabin';
-import { frontEnd, HEADLAMPS } from '../src/car/front';
+import { gapAt, lowerKeep, painted, upperKeep } from '../src/car/cadillac-59/body';
+import { interior } from '../src/car/cadillac-59/cabin';
+import { frontEnd, HEADLAMPS } from '../src/car/cadillac-59/front';
 import { Shape } from '../src/car/geo';
-import { panes } from '../src/car/panes';
-import { BULLETS, POD, rearEnd } from '../src/car/rear';
-import { AXLE, LINE, onRow, onSide, onTop, roof, SIZE, upper, windscreen } from '../src/car/shape';
-import { details, mouldings, wipers } from '../src/car/trim';
-import { underneath } from '../src/car/under';
-import { wheel } from '../src/car/wheels';
+import { panes } from '../src/car/cadillac-59/panes';
+import { BULLETS, POD, rearEnd } from '../src/car/cadillac-59/rear';
+import { AXLE, LINE, onRow, onSide, onTop, roof, SIZE, upper, windscreen } from '../src/car/cadillac-59/shape';
+import { details, mouldings, wipers } from '../src/car/cadillac-59/trim';
+import { underneath } from '../src/car/cadillac-59/under';
+import { wheel } from '../src/car/cadillac-59/wheels';
 
 /** Everything the car is made of, without a browser: only the dials and plates need one. */
 const all = (() => {

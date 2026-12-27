@@ -6,7 +6,7 @@ import { Headlamps } from './headlamps';
 import { GROUND, tiles, VOLUMES } from './light';
 import { START } from './plan';
 
-export interface City { world: World; car: CarModel; lights: Headlamps; people: Part & { onFlash?: (at: THREE.Vector3) => void }; train: { z: number; on: boolean }; /** Milliseconds each step of building took. */ took: Record<string, number> }
+export interface City { world: World; car: CarModel; /** What is driving: its name, size and temper. */ entry: CarEntry; /** Puts another car on the road, or only another colour on this one. */ setCar(entry: CarEntry, paint: string): Promise<void>; lights: Headlamps; people: Part & { onFlash?: (at: THREE.Vector3) => void }; train: { z: number; on: boolean }; /** Milliseconds each step of building took. */ took: Record<string, number> }
 
 /** Builds the whole place, one part after another, so the loading screen can show true progress. */
 export async function createCity(engine: Engine, entry: CarEntry, paint: string, tell: (share: number, label: string) => void): Promise<City> {
@@ -27,7 +27,15 @@ export async function createCity(engine: Engine, entry: CarEntry, paint: string,
   await step(0.85, 'Polishing the glass'); world.capture([START.x, 6, 168], 1);
   await step(0.88, 'Warming the engine'); await world.prepare();
   await step(1, 'Ready');
-  return { world, car, lights, people, train, took };
+  const built = new Map([[entry.id, car]]), city: City = {
+    world, car, entry, lights, people, train, took,
+    async setCar(next, colour) {
+      const model = built.get(next.id) ?? await next.build(kit); built.set(next.id, model); model.setPaint(colour); if (model === city.car) return;
+      world.scene.remove(city.car.root); world.scene.add(model.root); world.probe.hide(model.root); world.clear(); lights.fit(model); city.car = model; city.entry = next;
+      await engine.renderer.compileAsync(world.scene, world.camera);
+    },
+  };
+  return city;
 }
 
 export const NO_LIGHTS: CarLights = { head: false, brake: false, reverse: false, left: false, right: false };

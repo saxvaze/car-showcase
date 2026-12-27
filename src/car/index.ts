@@ -1,15 +1,11 @@
 import type { CarEntry, CategoryEntry } from '../core/types';
-import { RECIPES } from './materials';
-import { buildCar } from './model';
+import { entryOf, type Design } from './assemble';
+import { cadillac59 } from './cadillac-59';
+import { starter } from './starter';
 
+/** Tabs in the garage. */
 export const CATEGORIES: CategoryEntry[] = [{ id: 'american-classics', name: 'American Classics' }];
 
-export const CARS: CarEntry[] = [
-  {
-    id: 'cadillac-59', name: 'Cadillac Coupe', year: 1959, category: 'american-classics',
-    line: 'Two tons of optimism with the tallest fins Detroit ever signed off.\nIt was never in a hurry, and it never needed to be.',
-    facts: [{ label: 'Engine', value: '390 cu in V8' }, { label: 'Power', value: '325 hp' }, { label: 'Length', value: '5.72 m' }, { label: 'Weight', value: '2.2 t' }],
-    paints: RECIPES.map(({ id, name, swatch }) => ({ id, name, swatch })),
-    build: buildCar,
-  },
-];
+/** Every car, in the order of the garage. A new one is one more line here; docs/adding-a-car.md says how to make it. */
+export const DESIGNS: Design[] = [cadillac59, starter];
+export const CARS: CarEntry[] = DESIGNS.map(entryOf);

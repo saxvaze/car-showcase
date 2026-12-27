@@ -1,5 +1,5 @@
 import { backlight, sideGlass, windscreen, rail } from './shape';
-import { range, type Shape, type V3 } from './geo';
+import { range, type Shape, type V3 } from '../geo';
 
 /** All glass. tag: how green the edge is, 0 in the middle to 1 at the rim. */
 export function panes(s: Shape) {

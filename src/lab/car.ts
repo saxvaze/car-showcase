@@ -8,7 +8,7 @@ import type { CarState } from '../core/types';
 const { abs, faceDirection, fract, mix, reflectVector, select, smoothstep, vec3 } = TSL as any;
 
 /**
- * The car on its own. `&paint=black`, `&studio=1` strip lights over a dark floor, `&zebra=1` stripes that show every ripple,
+ * A car on its own: `&car=starter`, the first one if left out. `&paint=black`, `&studio=1` strip lights over a dark floor, `&zebra=1` stripes that show every ripple,
  * `&back=1` surfaces that face the wrong way in pink, `&drive=1` rolls slowly past the lamps, `&lights=head,brake,left,reverse`.
  */
 const page: LabPage = async (engine) => {
@@ -26,7 +26,7 @@ const page: LabPage = async (engine) => {
     // The real street is seen by the paint; the bench's ground is not, so give the probe one of its own.
     only(new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#17181b', roughness: 0.8 })));
   }
-  const t0 = performance.now(), car = await CARS[0].build(world.kit); console.warn(`car built in ${(performance.now() - t0).toFixed(0)} ms`);
+  const t0 = performance.now(), entry = CARS.find((c) => c.id === (q.get('car') ?? CARS[0].id))!, car = await entry.build(world.kit); console.warn(`car built in ${(performance.now() - t0).toFixed(0)} ms`);
   car.setPaint(q.get('paint') ?? 'ruby'); world.probe.hide(car.root); scene.add(car.root);
   const on = (q.get('lights') ?? 'head').split(','); car.setLights({ head: on.includes('head'), brake: on.includes('brake'), reverse: on.includes('reverse'), left: on.includes('left'), right: on.includes('right') });
   // A little behind the lenses, as in the city: right on them it would light the lens itself.

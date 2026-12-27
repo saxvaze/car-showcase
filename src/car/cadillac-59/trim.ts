@@ -1,4 +1,4 @@
-import { add, aim, even, mix3, place, range, type Shape, sub, through, unit, cross, type V2, type V3 } from './geo';
+import { add, aim, even, mix3, place, range, type Shape, sub, through, unit, cross, type V2, type V3 } from '../geo';
 import { backFoot, backHead, backSide, onFront, onRow, onSide, onTop, pillar, rail, screenFoot, screenHead, LINE, upper, sideGlass, type Spot, ventFront, stationAt } from './shape';
 
 /** A rounded bright moulding: `w` wide, `h` high, sunk a little so that it never floats. */

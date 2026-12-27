@@ -1,4 +1,4 @@
-import { outline, range, Shape, steps, type Tag, type V3 } from './geo';
+import { outline, range, Shape, steps, type Tag, type V3 } from '../geo';
 import { bonnetLoop, bootLoop, cabinLoop, doorLoop, lower, roof, skirtLoop, upper, ventLoop, wheelCut } from './shape';
 
 const cabin = outline(cabinLoop), vent = outline(ventLoop), bonnet = outline(bonnetLoop), boot = outline(bootLoop), door = outline(doorLoop), skirt = outline(skirtLoop);

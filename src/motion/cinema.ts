@@ -1,17 +1,18 @@
 import type * as THREE from 'three/webgpu';
 import { AVENUES, BLOCKS, EL, LAMPS, STOP_AV, STOP_ST, STREETS, TOUR, WAY, kerbAt, lightsAt, nodeAt, type Node, type Side } from '../city/plan';
 import { clamp, damp, lerp, rng, turn } from '../core/math';
-import type { CarState, Frame, Look, Obstacle } from '../core/types';
-import { HERO, pointBox } from '../drive/shape';
+import type { CarModel, CarState, Frame, Look, Obstacle } from '../core/types';
+import { HERO, pointBox, type Size } from '../drive/shape';
 
 /** What the road does next, as far as a film crew has to know. */
 export interface Ahead { way: Side; /** On its lane, not in a bend. */ straight: boolean; /** Metres until it leaves this line. */ run: number; /** 1 left, -1 right. */ bend: number; /** Seconds until it has to stand at a light. */ halt: number; /** x of the avenue or z of the street it is on. */ road: number }
-const NOSE = HERO.wheelbase / 2 + HERO.frontOverhang, ORDER: Side[] = ['n', 'w', 's', 'e'];
+const ORDER: Side[] = ['n', 'w', 's', 'e'];
 const wayTo = (a: Node, b: Node): Side => (a.col === b.col ? (b.row < a.row ? 'n' : 's') : b.col > a.col ? 'e' : 'w');
 /** The tour again as "coming from here to there, go on to". */
 const NEXT = new Map(TOUR.map(([c, r], i) => { const a = TOUR[(i + 1) % TOUR.length], b = TOUR[(i + 2) % TOUR.length]; return [`${c}${r}${a}`, nodeAt(b[0], b[1])] as const; }));
 
-export function foresee(x: number, z: number, yaw: number, speed: number, t: number): Ahead {
+export function foresee(x: number, z: number, yaw: number, speed: number, t: number, size: Size = HERO): Ahead {
+  const NOSE = size.wheelbase / 2 + size.frontOverhang;
   const way = ORDER.reduce((a, b) => (Math.abs(turn(yaw, WAY[b].yaw)) < Math.abs(turn(yaw, WAY[a].yaw)) ? b : a)), step = WAY[way], ns = step.x === 0, near = (list: { at: number }[], v: number) => list.reduce((a, r, i) => (Math.abs(r.at - v) < Math.abs(list[a].at - v) ? i : a), 0);
   const line = ns ? near(AVENUES, x) : near(STREETS, z), rows = ns ? STREETS : AVENUES, along = ns ? z * step.z : x * step.x, sign = ns ? step.z : step.x, stop = ns ? STOP_AV : STOP_ST, road = ns ? AVENUES[line].at : STREETS[line].at;
   const node = (i: number) => (ns ? nodeAt(line, i) : nodeAt(i, line)), straight = Math.abs(turn(yaw, step.yaw)) < 0.05 && Math.abs((ns ? x : z) - road) < 9;
@@ -27,7 +28,7 @@ export function foresee(x: number, z: number, yaw: number, speed: number, t: num
 }
 
 /** The car as the crew sees it. */
-export interface Car { x: number; z: number; yaw: number; v: number; pitch: number; roll: number; heave: number }
+export interface Car { x: number; z: number; yaw: number; v: number; pitch: number; roll: number; heave: number; size?: Size; /** Where a camera can be bolted on, in the car's own space. */ bonnet?: { y: number; z: number } }
 /** Where the camera is and what it looks at, before the operator's hands. */
 export interface Pose { x: number; y: number; z: number; tx: number; ty: number; tz: number; /** Metres to the sharp plane; 0 is the thing looked at. */ focus: number }
 /** One take: chosen once, then only its age changes. */
@@ -55,8 +56,8 @@ export const SHOTS: Record<ShotName, Shot> = {
   low: { lens: 32, deep: 2.6, blur: 1.5, hand: [0.014, 0.0022], long: [5.5, 8], want: (a, v) => (moving(a, v, 2.5) ? 1.1 : 0), place: (k, s, c, o) => { const t = ease(s / k.dur); ride(c, o, k.side * lerp(2.15, 1.75, t), lerp(0.5, 0.74, t), lerp(7, 5.7, t), k.side * 0.2, 0.78, -1.2, 4.2); } },
   lead: { lens: 48, deep: 1.7, blur: 1.9, hand: [0.012, 0.0016], long: [5.5, 8], want: (a, v) => (moving(a, v, 3) ? 1.2 : 0), place: (k, s, c, o) => { const t = ease(s / k.dur); ride(c, o, k.side * lerp(2.5, 1.9, t), lerp(0.62, 0.86, t), -lerp(8.4, 7, t), k.side * -0.15, 0.68, -0.8, 5); } },
   wheel: { lens: 40, deep: 1.8, blur: 2, hand: [0.006, 0.0016], long: [5, 7], want: (a, v) => (v > 1.5 && a.halt > 4 ? 0.95 : 0.3), place: (k, s, c, o) => { // Half a circle around one hub: the front one from behind, or the back one from in front.
-    const t = ease(s / k.dur), front = k.seed % 3 > 0, hub = front ? -HERO.wheelbase / 2 : HERO.wheelbase / 2, z = front ? lerp(1.15, -1.5, t) : lerp(-1.3, 0.9, t); ride(c, o, k.side * lerp(2.75, 2.95, t), lerp(0.36, 0.5, t), hub + z, k.side * 0.9, 0.42, hub + z * 0.12); } },
-  bonnet: { lens: 27, deep: 3, blur: 1.1, hand: [0.002, 0.001], long: [5, 7.5], neutral: true, bolted: true, want: (a, v) => (v > 3 ? 0.9 : 0), place: (k, s, c, o) => { const t = ease(s / k.dur); ride(c, o, k.side * 0.3, 1.2, -0.98 - t * 0.1, k.side * 0.12, lerp(0.72, 0.95, t), -8, 9); } },
+    const t = ease(s / k.dur), front = k.seed % 3 > 0, hub = ((front ? -1 : 1) * (c.size ?? HERO).wheelbase) / 2, z = front ? lerp(1.15, -1.5, t) : lerp(-1.3, 0.9, t); ride(c, o, k.side * lerp(2.75, 2.95, t), lerp(0.36, 0.5, t), hub + z, k.side * 0.9, 0.42, hub + z * 0.12); } },
+  bonnet: { lens: 27, deep: 3, blur: 1.1, hand: [0.002, 0.001], long: [5, 7.5], neutral: true, bolted: true, want: (a, v) => (v > 3 ? 0.9 : 0), place: (k, s, c, o) => { const t = ease(s / k.dur), b = c.bonnet ?? { y: 1.12, z: -1 }; ride(c, o, k.side * 0.3, b.y + 0.08, b.z + 0.02 - t * 0.1, k.side * 0.12, lerp(0.72, 0.95, t), -8, 9); } },
   crane: { lens: 40, deep: 2.2, blur: 1.2, hand: [0.004, 0.0008], long: [6.5, 9], fixed: true, neutral: true, want: (a, v) => (moving(a, v, 9) && a.run > covers(v, 8) + 10 && Math.abs(a.road - EL.x) > 9 ? 1.5 : 0), place: (k, s, c, o) => { const t = ease(s / (k.dur * 0.94)); [o.x, o.z] = put(k.from, middle(k) + 0.1, -(covers(k.from.v, k.dur) + lerp(4, 6.5, t))); o.y = lerp(15, 2.7, ease(s / (k.dur * 0.9))); follow(c, o, 0.75); } },
   kerb: { lens: 62, deep: 1.1, blur: 2, hand: [0.016, 0.0024], long: [5.5, 7.5], fixed: true, want: (a, v) => (moving(a, v, 9) && a.run > covers(v, 7) + 8 ? 1.7 : 0), place: (k, s, c, o) => { const e = edge(k); [o.x, o.z] = put(k.from, e, -(covers(k.from.v, k.dur * 0.62) + 1.5)); o.y = 0.92 + 0.05 * Math.sin(s * 0.7); follow(c, o, 0.72); } },
   tail: { lens: 70, deep: 1.3, blur: 2.2, hand: [0.007, 0.0012], long: [5, 6.5], want: (a, v) => (v < 2 || a.halt < 4 ? 1 : 0.6), place: (k, s, c, o) => { const t = ease(s / k.dur); ride(c, o, k.side * lerp(2.15, 1.75, t), lerp(0.84, 1, t), 5.55, k.side * lerp(0.96, 0.84, t), lerp(0.84, 0.92, t), 2.95); } },
@@ -123,6 +124,8 @@ export class Cinema {
   /** What is running. */
   take: Take | null = null; age = 0;
   private recent: ShotName[] = []; private line = 0; private r = rng(1959); private kept: { focus: Look['focus']; fov: number; blur: number } | null = null; private stood = 0; private fresh = false;
+  /** Of the car being filmed. */
+  anchors: CarModel['anchors'] | null = null;
   private car: Car = { x: 0, z: 0, yaw: 0, v: 0, pitch: 0, roll: 0, heave: 0 }; private rig: Car = { ...this.car }; private pose: Pose = { ...at }; private aim = { x: 0, y: 0, z: 0, vx: 0, vz: 0, lx: 0, lz: 0 }; private slow = 0;
   constructor(readonly world: { camera: THREE.PerspectiveCamera; view: { look: Look } }) {}
 
@@ -133,10 +136,10 @@ export class Cinema {
   }
   stop() { const k = this.kept; if (!k) return; const { camera, view: { look } } = this.world; Object.assign(look.focus, k.focus); look.motionBlur = k.blur; camera.fov = k.fov; camera.updateProjectionMatrix(); this.kept = null; this.take = null; }
 
-  private read(s: CarState) { const c = this.car; c.x = s.position.x; c.z = s.position.z; c.yaw = s.yaw; c.v = s.speed; c.pitch = s.pitch; c.roll = s.roll; c.heave = s.heave; }
+  private read(s: CarState) { const c = this.car; c.x = s.position.x; c.z = s.position.z; c.yaw = s.yaw; c.v = s.speed; c.pitch = s.pitch; c.roll = s.roll; c.heave = s.heave; c.size = s.size; c.bonnet = this.anchors?.bonnet; }
 
   /** Development only: this shot now, whatever the moment asks for. */
-  play(name: ShotName, side: number, state: CarState, f: Frame, dur = 7) { if (!this.kept) this.start(state); this.read(state); const ahead = foresee(this.car.x, this.car.z, this.car.yaw, this.car.v, f.t); this.cut(f, ahead, { shot: name, side, dur, from: { ...this.car }, ahead, seed: 7 }); }
+  play(name: ShotName, side: number, state: CarState, f: Frame, dur = 7) { if (!this.kept) this.start(state); this.read(state); const ahead = foresee(this.car.x, this.car.z, this.car.yaw, this.car.v, f.t, this.car.size); this.cut(f, ahead, { shot: name, side, dur, from: { ...this.car }, ahead, seed: 7 }); }
 
   private cut(f: Frame, ahead: Ahead, take = choose(this.car, ahead, f.vehicles, this.line, this.recent, this.r)) {
     const c = this.car, t = (this.take = take), shot = SHOTS[t.shot]; this.age = 0; this.stood = 0; this.fresh = true;
@@ -145,7 +148,7 @@ export class Cinema {
 
   update(dt: number, state: CarState, f: Frame): void {
     if (!this.kept) this.start(state); const { camera, view: { look } } = this.world, c = this.car, { rig, pose, aim } = this; this.read(state); this.age += dt; this.stood = Math.abs(c.v) < 0.5 ? this.stood + dt : 0;
-    let k = this.take, shot = k && SHOTS[k.shot]; const ahead = foresee(c.x, c.z, c.yaw, c.v, f.t);
+    let k = this.take, shot = k && SHOTS[k.shot]; const ahead = foresee(c.x, c.z, c.yaw, c.v, f.t, c.size);
     if (!k || !shot || this.age >= k.dur || (this.age > 3 && shot.fixed && this.stood > 1.2) || (this.age > 5 && k.shot === 'arc' && c.v > 3)) { this.cut(f, ahead); k = this.take!; shot = SHOTS[k.shot]; }
     // The crew has weight: it comes round a corner a moment after the car, and falls behind when the car pulls away.
     this.slow = damp(this.slow, c.v, 0.5, dt); rig.yaw += turn(rig.yaw, c.yaw) * (1 - Math.pow(0.5, dt / (shot.bolted ? 0.03 : 0.2))); rig.v = c.v; const trail = shot.bolted ? 0 : clamp((c.v - this.slow) * 0.45, -0.8, 0.8); rig.x = c.x + Math.sin(rig.yaw) * trail; rig.z = c.z + Math.cos(rig.yaw) * trail;

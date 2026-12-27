@@ -1,4 +1,4 @@
-import { aim, Shape, type V2 } from './geo';
+import { aim, Shape, type V2 } from '../geo';
 
 /** One wheel about the x axis, its good side towards +x. Tags of the rubber: white wall, tread, picture. */
 export function wheel(): { rubber: Shape; bright: Shape } {

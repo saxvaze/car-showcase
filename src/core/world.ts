@@ -34,8 +34,8 @@ export class World {
 
   get kit(): Kit { return { renderer: this.engine.renderer, quality: this.engine.quality, lamps: this.lamps, mirror: this.mirror, probe: this.probe }; }
 
-  /** See-through materials write nothing into the pictures of normals and motion. */
-  private clear() {
+  /** See-through materials write nothing into the pictures of normals and motion. Call it after putting something new into the scene. */
+  clear() {
     const { mrt, vec4 } = TSL as any; this.scene.traverse((o) => { for (const m of [(o as THREE.Mesh).material ?? []].flat() as THREE.NodeMaterial[]) if (m.transparent && !m.mrtNode) { m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); m.needsUpdate = true; } });
   }
 

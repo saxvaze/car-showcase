@@ -1,7 +1,6 @@
-import { add, aim, even, keyed, place, range, type Shape, through, twice, unit, type Tag, type V2, type V3 } from './geo';
+import { add, aim, even, keyed, place, range, type Shape, through, twice, unit, type Tag, type V2, type V3, LAMP } from '../geo';
 
 /** Lamp glass tells its shader what it is: kind, side, and where on the lens (uv, -1..1). */
-export const LAMP = { head: 0, park: 1, bullet: 2, ring: 3, reverse: 4 } as const;
 const lens = (kind: number, side: number): Tag => [kind, side, 0, 0];
 
 export const HEADLAMPS: V3[] = [[0.645, 0.626, -2.5], [0.853, 0.626, -2.494]];

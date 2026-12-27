@@ -1,13 +1,14 @@
 import { NIGHT } from '../core/engine';
 import { createGarage } from '../garage';
 import { createStandin, STANDIN_PAINTS } from '../garage/standin';
+import { HERO } from '../drive/shape';
 import type { CarEntry, CategoryEntry, MapEntry } from '../core/types';
 import { Ui } from '../ui';
 import type { LabPage } from './lab';
 import { Lab } from './lab';
 
 const CATEGORIES: CategoryEntry[] = [{ id: 'classics', name: 'American Classics' }], MAPS: MapEntry[] = [{ id: 'midnight', name: 'Midnight City', place: 'New York, after the rain', line: 'Four avenues, one square that never goes dark, and a river at the end of every street.' }];
-const CARS: CarEntry[] = [{ id: 'coupe59', name: 'Coupe de Ville', year: 1959, category: 'classics', line: 'Nineteen feet of steel, chrome and good manners. Lowered a little, polished a lot.', paints: STANDIN_PAINTS, facts: [{ label: 'Length', value: '5.72 m' }, { label: 'Engine', value: '6.4 litre V8' }, { label: 'Power', value: '325 hp' }, { label: 'Weight', value: '2.2 tonnes' }], build: async (kit) => createStandin(kit) }];
+const CARS: CarEntry[] = [{ id: 'coupe59', name: 'Coupe de Ville', year: 1959, category: 'classics', size: HERO, line: 'Nineteen feet of steel, chrome and good manners. Lowered a little, polished a lot.', paints: STANDIN_PAINTS, facts: [{ label: 'Length', value: '5.72 m' }, { label: 'Engine', value: '6.4 litre V8' }, { label: 'Power', value: '325 hp' }, { label: 'Weight', value: '2.2 tonnes' }], build: async (kit) => createStandin(kit) }];
 
 /** Every screen of the interface over the live garage. `?screen=` title garage maps loading hud cinema photo menu settings problem; `&many` pretends there are more cars and cities, `&bright` puts something bright behind. */
 const page: LabPage = async (engine) => {

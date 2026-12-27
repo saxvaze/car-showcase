@@ -29,7 +29,7 @@ export class Probe {
   }
 
   /** Never drawn into it (the car itself). */
-  hide(o: THREE.Object3D) { this.hidden.push(o); }
+  hide(o: THREE.Object3D) { if (!this.hidden.includes(o)) this.hidden.push(o); }
 
   update(at: THREE.Vector3, all = false) {
     const r = this.renderer, was = r.getRenderTarget(), tone = r.toneMapping, seen = this.hidden.map((o) => o.visible);

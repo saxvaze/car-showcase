@@ -29,7 +29,7 @@ export function createTraffic(_kit: Kit, fleet: Fleet): Part {
   return {
     object: fleet.object, bounce: fleet.bounce,
     update(f) {
-      if (f.car) { footprint(HERO, f.car.position.x, f.car.position.z, f.car.yaw, player); player.speed = f.car.speed; player.steer = f.car.steer; }
+      if (f.car) { const size = f.car.size ?? HERO; footprint(size, f.car.position.x, f.car.position.z, f.car.yaw, player); player.wheelbase = size.wheelbase; player.speed = f.car.speed; player.steer = f.car.steer; }
       sim.step(f.dt, f.t, f.focus, f.eye, f.car ? player : null, f.walkers);
       if (f.vehicles.length !== parked.length + sim.cars.length) { f.vehicles.length = 0; for (const c of sim.cars) f.vehicles.push(c.body); for (const p of parked) f.vehicles.push(p); }
       const on = blinks(f.t); for (const c of sim.cars) { lights.brake = c.brake; lights.left = c.left && on; lights.right = c.right && on; fleet.place(ids[c.id], c.x, c.z, c.yaw, c.steer, c.spin, lights); }
