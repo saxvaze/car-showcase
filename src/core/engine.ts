@@ -76,33 +76,41 @@ export class Engine {
 export class View {
   private pipe: THREE.RenderPipeline | null = null;
   private pass: N; private built = '';
+  /** Every step of the picture that owns memory on the graphics card. Three frees none of it by itself, and photo and film build the steps anew. */
+  private steps: { dispose(): void }[] = [];
+  /** What the scene pass writes. Made once: three remembers every object under it, and a new one each time would pile those up. */
+  private readonly layers: N;
   readonly u = {
     exposure: uniform(1), bloomK: uniform(0), bloomR: uniform(0), bloomT: uniform(1), sat: uniform(1), con: uniform(1), low: uniform(new THREE.Color()), high: uniform(new THREE.Color()),
     vig: uniform(0), grain: uniform(0), blur: uniform(0), fringe: uniform(0), focusAt: uniform(10), focusRange: uniform(40), focusSize: uniform(0), seed: uniform(0), fade: uniform(1),
   };
 
-  constructor(readonly engine: Engine, readonly scene: THREE.Scene, readonly camera: THREE.PerspectiveCamera, public look: Look = structuredClone(NIGHT)) { camera.layers.enable(LAYER.FINE); }
+  constructor(readonly engine: Engine, readonly scene: THREE.Scene, readonly camera: THREE.PerspectiveCamera, public look: Look = structuredClone(NIGHT)) {
+    camera.layers.enable(LAYER.FINE); const over = new (THREE as N).BlendMode(THREE.NormalBlending);
+    this.layers = mrt({ output, normal: vec4(packNormalToRGB(normalView), 1), velocity: vec4(velocity, 0, 1) }).setBlendMode('normal', over).setBlendMode('velocity', over);
+  }
 
   private build() {
     this.dispose();
     const { scene, camera, u } = this, q = QUALITY[this.engine.quality], scale = this.engine.scale, pipe = new THREE.RenderPipeline(this.engine.renderer);
-    const p: N = (this.pass = pass(scene, camera)); // Glass and steam add colour only: the shading and the motion blur go by what stands behind them (see `World.clear`).
-    const over = new (THREE as N).BlendMode(THREE.NormalBlending); p.setMRT(mrt({ output, normal: vec4(packNormalToRGB(normalView), 1), velocity: vec4(velocity, 0, 1) }).setBlendMode('normal', over).setBlendMode('velocity', over)); p.setResolutionScale(scale);
+    const own = <T>(step: T) => { this.steps.push(step as N); return step; }, flat = (n: N) => own(convertToTexture(n)) as N;
+    const p: N = (this.pass = own(pass(scene, camera))); // Glass and steam add colour only: the shading and the motion blur go by what stands behind them (see `World.clear`).
+    p.setMRT(this.layers); p.setResolutionScale(scale);
     p.getTexture('normal').type = THREE.UnsignedByteType;
     const color: N = p.getTextureNode('output'), depth: N = p.getTextureNode('depth'), move: N = p.getTextureNode('velocity');
     let out: N = color;
     if (q.ao) {
-      const normals = sample((at: N) => unpackRGBToNormal(p.getTextureNode('normal').sample(at)) as N), dark: N = ao(depth, normals as N, camera); dark.resolutionScale = 0.5; dark.radius.value = 0.6; dark.thickness.value = 1; dark.scale.value = 1.15;
+      const normals = sample((at: N) => unpackRGBToNormal(p.getTextureNode('normal').sample(at)) as N), dark: N = own(ao(depth, normals as N, camera)); dark.resolutionScale = 0.5; dark.radius.value = 0.6; dark.thickness.value = 1; dark.scale.value = 1.15;
       // Lamps and lit windows are not dimmed by corners.
       out = vec4(color.rgb.mul(mix(dark.getTextureNode().r, float(1), smoothstep(0.7, 2.2, luminance(color.rgb)))), 1);
     }
     // Single glowing pixels would crawl: soften them before they are gathered over time.
     out = vec4(out.rgb.min(vec3(60)), 1);
-    out = scale < 1 ? taau(out, depth, move, camera) : traa(out, depth, move, camera);
-    if (q.blur > 0) out = motionBlur(convertToTexture(out) as N, move.xy.mul(vec2(0.5, -0.5)).mul(u.blur).clamp(-0.05, 0.05), q.blur as N);
-    if (this.look.focus.size > 0) out = dof(out, p.getViewZNode(), u.focusAt, u.focusRange, u.focusSize);
-    out = convertToTexture(out);
-    const glow: N = bloom(out, 1, 0.7, 1); glow.strength = u.bloomK; glow.radius = u.bloomR; glow.threshold = u.bloomT;
+    out = own(scale < 1 ? taau(flat(out), depth, move, camera) : traa(flat(out), depth, move, camera));
+    if (q.blur > 0) out = motionBlur(flat(out), move.xy.mul(vec2(0.5, -0.5)).mul(u.blur).clamp(-0.05, 0.05), q.blur as N);
+    if (this.look.focus.size > 0) out = own(dof(flat(out), p.getViewZNode(), u.focusAt, u.focusRange, u.focusSize));
+    out = flat(out);
+    const glow: N = own(bloom(out, 1, 0.7, 1)); glow.strength = u.bloomK; glow.radius = u.bloomR; glow.threshold = u.bloomT;
     const lens: N = out;
     const graded = Fn(() => {
       const off = screenUV.sub(0.5).toVar(), r2 = off.dot(off).toVar(), shift = off.mul(r2).mul(u.fringe).mul(8);
@@ -113,7 +121,7 @@ export class View {
       film.assign(film.max(0).pow(vec3(1 / 2.2))); film.assign(film.sub(0.42).mul(u.con).add(0.42).clamp(0, 1));
       return vec4(film, 1);
     })();
-    const crisp: N = sharpen(graded, scale < 1 ? 0.35 : 0.7);
+    const crisp: N = own(sharpen(flat(graded), scale < 1 ? 0.35 : 0.7));
     const grain = hash(screenCoordinate.x.add(screenCoordinate.y.mul(1973)).add(u.seed)).sub(0.5).mul(u.grain).mul(luminance(crisp.rgb).oneMinus().mul(0.8).add(0.2)).add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(255));
     // Already in the screen's own curve, so nothing may be converted again.
     pipe.outputColorTransform = false; pipe.outputNode = vec4(crisp.rgb.add(grain), 1);
@@ -130,5 +138,5 @@ export class View {
     u.vig.value = l.vignette; u.grain.value = l.grain; u.blur.value = l.motionBlur * 0.5 * Math.min(1.5, 1 / 60 / Math.max(dt, 1 / 240)); u.fringe.value = l.fringe; u.focusAt.value = l.focus.at; u.focusRange.value = l.focus.range; u.focusSize.value = l.focus.size; u.seed.value = (u.seed.value + 7.13) % 1000;
     this.pipe!.render();
   }
-  dispose() { this.pipe?.dispose(); this.pass?.dispose?.(); this.pipe = null; }
+  dispose() { this.pipe?.dispose(); this.pipe = null; for (const s of this.steps.splice(0)) s.dispose(); }
 }
