@@ -10,22 +10,23 @@ Two examples: `starter/` is the plainest complete car, one file of 85 lines. `ca
 2. **Copy** `src/car/starter/` to `src/car/<id>/`, rename the export, change `id`, `name`, `year`, `line` (two short lines), `facts` (four) and `SIZE`.
 3. **Add it** to `DESIGNS` in `src/car/index.ts`. For a new tab add a line to `CATEGORIES` as well.
 4. **Shape it**, in this order: outline from the side, sections, glass house, openings and gaps, front, rear, wheels, trim, cabin. Look after every step:
-   `node tools/shot.mjs '/?lab=car&car=<id>' shots/car steps.mjs`, with steps like `['three', "look([-3.4,1.25,-4.6],[0,0.55,0],34)", { wait: 900 }]`.
-5. **`npx vitest run tests/cars.test.ts`** checks every car in `DESIGNS`: sound geometry, faces turned outwards, real size, symmetry, budget, lamps, places for driver and camera. No test needs to be written.
-6. **See it in the game**: garage (all five views), then drive it past the Square and through a side street, with all three cameras, cinema (K) and photo (P). `/?lab=city&car=<id>` is quicker for single pictures.
+   `node tools/shot.mjs '/?lab=car&car=<id>' shots/car steps.mjs`, with steps like `['three', "look([-3.4,1.25,-4.6],[0,0.55,0],34)", { wait: 900 }]`. Take the same pictures with `&back=1`: nothing on the outside may be pink.
+5. **`npx vitest run tests/cars.test.ts`** checks every car in `DESIGNS`: sound geometry, no panel that faces inwards when seen from front, rear, side or top, real size, symmetry, budget, lamps, places for driver and camera. No test needs to be written. It cannot tell whether the car is beautiful, nor see a door card poking through or a gap one can look into.
+6. **See it in the game**: `CAR=<id> node tools/shot.mjs '/' shots/<id> tools/car.mjs` plays the real thing and takes all pictures: five garage views, three cameras, film, photo. Then one bright and one dark street:
+   `node tools/shot.mjs '/?lab=city&car=<id>&at=6,-60,0' shots/<id> steps.mjs` (`at` is x, z, yaw; places are in `city/plan.ts`).
 
 ## The design (`Design` in `assemble.ts`)
 
 | Field | |
 |---|---|
-| `size` | Metres. The footprint for kerbs, traffic and people is made from it, so it must be true. |
+| `size` | Metres. The footprint for kerbs, traffic and people is made from it, so it must be true. `width` is measured over paint, chrome and lamps: door mirrors have to stay inside it. |
 | `parts()` | One geometry for each material, see below. Called once. |
 | `anchors` | Points in car space. `headlamps` and `taillamps` (both sides) are where light comes from, `exhausts` where the pipes end, `eye` is the driver's, `bonnet` is where the bonnet camera is bolted on: about 0.17 above the metal. |
-| `paints` | `RECIPES` from `materials.ts`, or a list of your own. The first is shown first. |
+| `paints` | `RECIPES` from `materials.ts`, or a list of your own. The first is shown first. For two-tone paint give the recipe a `second` colour, a plain enamel. |
 | `hide` | Colour of the seats, linear. |
 | `art()` | A square canvas for plates, dials and crest. Unused areas stay black. |
 | `nature` | Optional, only what differs from the Cadillac: `pull`, `brake`, `loud` as factors, `soft` (1 a sofa, 0.3 a sports car), `idle` and `full` in turns a minute. |
-| `views` | Optional: another name for the garage view "Fins" (`labels.fins`), and other camera figures for single views (`shots`, see `motion/garage.ts`). |
+| `views` | Optional: another name for the garage view "Fins" (`labels.fins`), and other camera figures for single views (`shots`, see `motion/garage.ts`). The usual ones are aimed at a low car: for anything over about 1.5 m set `shots.cabin` and `shots.fins`. |
 
 ## Car space and parts
 
@@ -33,15 +34,17 @@ x right, y up, z back. The ground is y 0; z 0 lies midway between the axles, so 
 
 | Part | Holds | `tag` (x, y, z, w) of its vertices |
 |---|---|---|
-| `paint` | body panels, roof, pillars | signed metres to the nearest panel gap (`outline`; 1 = none), shade 0..1 (1 = open) |
+| `paint` | body panels, roof, pillars | signed metres to the nearest panel gap (`outline`; 1 = none), shade 0..1 (1 = open), metres inside the second colour (0 or less = the first) |
 | `chrome` | bright metal | added roughness |
 | `dark` | floor, wells, dashboard, grille holes, rubber | colour r, g, b (linear), roughness |
 | `hide` | seats, door cards | brightness, depth of pleats, shade |
 | `glass` | all panes | tint, 0 in the middle to 1 at the rim |
 | `lamps` | every lens | `LAMP` kind; for `park` 1 = also the indicator, 0.5 = not. uv runs -1..1 across the lens |
 | `decal` | plates, dials | how much it glows with the lights on. uv into `art()` |
-| `tyre` | one tyre, about the x axis, good side to +x | white wall, tread, 0 rubber / 1 picture / 2 red rim / 3 iron |
+| `tyre` | one tyre, about the x axis, good side to +x | white wall, tread, 0 rubber / 1 picture / 2 red rim / 3 iron. For a painted rim use 1 and point its uv at a patch of colour in `art()` |
 | `cover` | its hub cap or rim | as chrome |
+
+`paint`, `chrome` and `lamps` show from one side only, `dark` and `hide` from both. Whatever one can look into (cab, load bed, grille opening) needs an inner skin of its own.
 
 All nine must hold something. `assemble` places the wheels, steers and turns them, and leans the body.
 
@@ -50,10 +53,11 @@ All nine must hold something. `assemble` places the wheels, steers and turns the
 ## The modelling kit (`geo.ts`)
 
 - `net(points, { mirror: true })`: a smooth skin over rows of points. **Use it for every large painted surface**: lamps run over it in clean lines. First index along the car from front to back, second from the middle outwards and down; then the good side is outside.
-- `keyed([[z, a, b], ...])`: values along the car from a few keys, never overshooting. `through` and `even` for curves through points.
+- `keyed([[z, a, b], ...])`: values along the car from a few keys, never overshooting. `through` and `even` for curves through points; `through` bulges between points that are unevenly spaced, so put some along the straights.
 - `shape.surface(f, us, vs, { keep, tag, flip })`: turns a surface into triangles. Where `keep(p)` is negative it is cut off along an exact edge (wheel arches, cabin); it returns those edges to hang mouldings on.
-- `outline(points)`: distance to a closed line. Feed it to `keep` for openings and to `tag` for panel gaps. Gaps are drawn, not modelled: no geometry is needed for doors. Keep the sign: the line is drawn where it changes, and with `Math.abs` it disappears.
-- `shape.tube`, `sweep`, `lathe`, `box`, `fan`, `skin` for the rest; `aim(at, dir)` and `place(x, y, z, ...)` say where.
+- `outline(points)`: distance to a closed line. Feed it to `keep` for openings and to `tag` for panel gaps. Gaps are drawn, not modelled: no geometry is needed for doors. Keep the sign: the line is drawn where it changes, and with `Math.abs` it disappears. With several outlines take the smallest.
+- `coons` fills a frame of four curves: right for a flat front with an opening for the grille.
+- `shape.tube`, `sweep`, `lathe`, `box`, `fan`, `skin` for the rest; `aim(at, dir)` and `place(x, y, z, ...)` say where. A `tube` with `closed: true` wants its first point again at the end. With `aim(at, [1, 0, 0])` the `arc` of a lathe begins at the bottom, a quarter turn points back and a half turn up: wells are `[π/2, 3π/2]`. `fan` shows the side from which its ring runs counter-clockwise; otherwise set `flip`.
 - `shape.both(() => ...)` builds one side and mirrors it. `twice([a, b], ...)` does so for several shapes at once.
 
 ## What makes it look real

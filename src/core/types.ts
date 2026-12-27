@@ -142,7 +142,7 @@ export interface CarModel {
   update?(f: Frame): void;
 }
 
-export interface Paint { id: string; name: string; /** For swatches in the interface. */ swatch: string }
+export interface Paint { id: string; name: string; /** For swatches in the interface. */ swatch: string; /** The other colour of a two-tone car. */ second?: string }
 
 export interface CarEntry {
   id: string; name: string; year: number; category: string;

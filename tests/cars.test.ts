@@ -32,6 +32,27 @@ describe.each(DESIGNS.map((d): [string, Design] => [d.id, d]))('%s', (_id, d) =>
       expect(inside / area, `${name}: share that faces the wrong way`).toBeLessThan(0.01);
     }
   });
+  it('turns its good side outwards everywhere', () => {
+    // Looked at from all sides as a grid of points: whatever stands nearest has to show its front, or one looks through it into the car.
+    const CELL = 0.02, solid = ['paint', 'chrome', 'lamps'], views: [string, number, number, number, number][] = [['front', 0, 1, 2, -1], ['rear', 0, 1, 2, 1], ['side', 2, 1, 0, 1], ['top', 0, 2, 1, 1]];
+    for (const [name, U, V, W, to] of views) {
+      const w = 400, h = 200, u0 = -4, v0 = V === 2 ? -4 : 0, H = V === 2 ? 400 : h, near = new Float32Array(w * H).fill(-1e9), wrong = new Uint8Array(w * H);
+      for (const part of PARTS) {
+        if (part === 'tyre' || part === 'cover' || part === 'decal') continue; const p = read(g[part], 'position'), index = g[part].index!.array, counts = solid.includes(part);
+        for (let i = 0; i < index.length; i += 3) {
+          const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3], x = [a, b, c].map((k) => (p[k + U] - u0) / CELL), y = [a, b, c].map((k) => (p[k + V] - v0) / CELL), z = [a, b, c].map((k) => p[k + W] * to), area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]); if (Math.abs(area) < 1e-6) continue;
+          // Turning order on the grid says which side one sees; the axes swap it from view to view.
+          const away = area * to * ((V - U + 3) % 3 === 1 ? 1 : -1) < 0;
+          for (let gy = Math.max(0, Math.ceil(Math.min(...y))); gy <= Math.min(H - 1, Math.max(...y)); gy++) for (let gx = Math.max(0, Math.ceil(Math.min(...x))); gx <= Math.min(w - 1, Math.max(...x)); gx++) {
+            const s = ((gx - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (gy - y[0])) / area, t = ((x[1] - x[0]) * (gy - y[0]) - (gx - x[0]) * (y[1] - y[0])) / area; if (s < 0 || t < 0 || s + t > 1) continue;
+            const d = z[0] + s * (z[1] - z[0]) + t * (z[2] - z[0]), k = gy * w + gx; if (d > near[k]) { near[k] = d; wrong[k] = counts && away ? 1 : 0; }
+          }
+        }
+      }
+      let seen = 0, bad = 0, sx = 0, sy = 0; for (let k = 0; k < near.length; k++) if (near[k] > -1e8) { seen++; if (wrong[k]) { bad++; sx += u0 + (k % w) * CELL; sy += v0 + Math.floor(k / w) * CELL; } }
+      expect(bad / seen, `seen from the ${name}, ${bad} of ${seen} points show the back of a panel, around ${(sx / bad).toFixed(2)}, ${(sy / bad).toFixed(2)}; look with &back=1`).toBeLessThan(0.01);
+    }
+  });
   it('is as big as it says, stands on its wheels and is the same on both sides', () => {
     const { lo, hi } = box([g.paint, g.chrome, g.lamps]), tyre = box([g.tyre]), paint = box([g.paint]);
     expect(Math.abs(lo[2] - front), `front ${lo[2]}`).toBeLessThan(0.12); expect(Math.abs(hi[2] - back), `back ${hi[2]}`).toBeLessThan(0.12); expect(Math.abs(hi[0] - lo[0] - size.width), `width ${hi[0] - lo[0]}`).toBeLessThan(0.06); expect(Math.abs(hi[1] - size.height), `height ${hi[1]}`).toBeLessThan(0.06);

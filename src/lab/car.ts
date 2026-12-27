@@ -30,7 +30,7 @@ const page: LabPage = async (engine) => {
   car.setPaint(q.get('paint') ?? 'ruby'); world.probe.hide(car.root); scene.add(car.root);
   const on = (q.get('lights') ?? 'head').split(','); car.setLights({ head: on.includes('head'), brake: on.includes('brake'), reverse: on.includes('reverse'), left: on.includes('left'), right: on.includes('right') });
   // A little behind the lenses, as in the city: right on them it would light the lens itself.
-  if (on.includes('head')) for (const s of [-1, 1]) world.lamps.add({ at: [s * 0.84, 0.7, 3.5], color: '#ff1a10', power: 1.6, reach: 4 });
+  if (on.includes('head')) for (const p of car.anchors.taillamps) world.lamps.add({ at: [p.x, p.y, p.z + 0.25], color: '#ff1a10', power: 1.6, reach: 4 });
 
   if (q.has('zebra') || q.has('back')) {
     const look = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), wave = reflectVector.y.asin().mul(9).add(reflectVector.x.mul(1.2)), stripes = smoothstep(0.42, 0.5, abs(fract(wave).sub(0.5)).mul(2)).mul(0.9).add(0.03), lit = reflectVector.y.mul(0.35).add(0.45);

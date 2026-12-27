@@ -49,8 +49,8 @@ function parts(): Parts {
   chrome.both(() => { chrome.tube(range(0, 1, 70).map((t) => add(foot(t), [0, 0.004, 0])), 0.008, 8, { caps: false }); chrome.tube(range(0, 1, 70).map((t) => head(t)), 0.009, 8, { caps: false }); });
   bar(0.4, NOSE - 0.045, 0.88, 0.32, 0.045); bar(0.46, TAIL + 0.045, 0.87, -0.35, 0.045); bar(0.525, NOSE - 0.02, 0.4, 0.01, 0.012);
   // Closed off at both ends and below, with wells behind the wheels.
-  for (const [u, flip] of [[0, false], [skin.nu - 1, true]] as const) { const half = range(0, skin.nv - 1, 40).map((v) => skin(u, v)), ring = [...half, ...half.slice(1).reverse().map((p): V3 => [-p[0], p[1], p[2]])]; (flip ? paint : dark).fan(ring, !flip, flip ? [1, 1, 0, 0] : BLACK); }
-  dark.box(1.5, 0.03, 4, 0.01, place(0, 0.24, 0.1), { tag: BLACK });
+  for (const [u, flip] of [[0, false], [skin.nu - 1, true]] as const) { const half = range(0, skin.nv - 1, 40).map((v) => skin(u, v)), ring = [...half, ...half.slice(1).reverse().map((p): V3 => [-p[0], p[1], p[2]])]; (flip ? paint : dark).fan(ring, true, flip ? [1, 1, 0, 0] : BLACK); }
+  dark.box(1.5, 0.03, 3.6, 0.01, place(0, 0.24, 0), { tag: BLACK });
   dark.both(() => { for (const z of [-AXLE, AXLE]) dark.lathe([[0.02, 0], [0.4, 0], [0.4, 0.4]], 40, aim([0.48, SIZE.wheelRadius, z], [1, 0, 0]), { sharp: [1], tag: BLACK, arc: [Math.PI / 2, Math.PI * 1.5] }); });
   // Inside: dashboard, steering wheel, two benches.
   dark.box(1.36, 0.14, 0.2, 0.05, place(0, 0.8, -0.42), { tag: [0.02, 0.018, 0.016, 0.5] }); dark.tube(range(0, 1, 40).map((t): V3 => { const a = t * Math.PI * 2; return [-0.36 + Math.cos(a) * 0.19, 0.83 + Math.sin(a) * 0.17, -0.2 - Math.sin(a) * 0.08]; }), 0.012, 10, { closed: true, tag: [0.012, 0.012, 0.012, 0.35] });

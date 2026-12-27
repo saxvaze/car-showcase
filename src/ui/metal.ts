@@ -46,14 +46,15 @@ function badge(mark: Mark, height: number, flat: boolean): Badge {
 }
 
 /** A steel tag sprayed with metallic paint under clear lacquer: flakes you can see, one lamp mirrored across it, a bare cut edge. */
-export function drawChip(color: string, w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; g.fillStyle = color; g.fillRect(0, 0, 1, 1); const base = [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v / 255) ** 2.2), p = g.createImageData(w, h);
+export function drawChip(color: string, w: number, h: number, second?: string): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; const linear = (s: string) => { g.fillStyle = s; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v / 255) ** 2.2); }, base = linear(color), roof = second ? linear(second) : base, p = g.createImageData(w, h);
   let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, line = (d: number, at: number, wide: number) => Math.exp(-(((d - at) / wide) ** 2)), pixel = 1 / h;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const u = (x + 0.5) / h, v = (y + 0.5) / h, wide = w / h, rim = Math.min(u, v, wide - u, 1 - v), spark = rand() * 0.6 + rand() * 0.4, d = v + (u - wide / 2) * 0.34 + 0.05 * Math.sin(u * 1.9), face = 0.16 + 1.7 * line(d, 0.36, 0.34) + 0.25 * line(d, 1.05, 0.3);
     // Bright where the flakes face the lamp, dark where the tag bends away. The lacquer mirrors the tube itself, thin and white.
     const metal = face * (0.62 + 0.76 * spark) + (spark > 0.93 ? 2.2 * face * (spark - 0.93) / 0.07 : 0), coat = 0.5 * line(d, 0.3, 0.02) + 0.12 * line(d, 0.42, 0.012) + 0.012 + 0.03 * line(d, 0.3, 0.12), cut = rim < pixel * 2.2 ? 0.07 : 0, k = (y * w + x) * 4;
-    for (let q = 0; q < 3; q++) p.data[k + q] = 255 * curve(base[q] * metal + coat + cut); p.data[k + 3] = 255;
+    // A two-tone car wears its second colour on top, and so does its tag.
+    const tone = second && v < 0.34 ? roof : base; for (let q = 0; q < 3; q++) p.data[k + q] = 255 * curve(tone[q] * metal + coat + cut); p.data[k + 3] = 255;
   }
   g.putImageData(p, 0, 0); return c;
 }

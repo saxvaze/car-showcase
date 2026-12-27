@@ -6,7 +6,7 @@ import { LAMP } from './geo';
 // three's node types fight more than they help, so shader code is untyped on purpose.
 const { Fn, attribute, clearcoatNormalView, float, floor, fract, faceDirection, fwidth, mix, modelViewMatrix, normalView, positionLocal, positionView, positionViewDirection, smoothstep, select, sin, texture, uniform, uv, vec2, vec3, vec4, dot, mx_noise_vec3 } = TSL as any;
 
-export interface Recipe extends Paint { /** Looking straight at it, and along it. */ face: string; edge: string; flake: string; metal: number; rough: number }
+export interface Recipe extends Paint { /** Looking straight at it, and along it. */ face: string; edge: string; flake: string; metal: number; rough: number; /** Two-tone: a plain enamel wherever the paint's `tag.z` is above 0. */ second?: string }
 /** Metallic colours: the light passes through more lacquer at a flat angle, so the edges run deeper. */
 export const RECIPES: Recipe[] = [
   { id: 'ruby', name: 'Ruby Metallic', swatch: '#8f0c1a', face: '#c4041a', edge: '#5e020e', flake: '#ff5a50', metal: 0.6, rough: 0.235 },
@@ -17,14 +17,14 @@ export const RECIPES: Recipe[] = [
 ];
 
 /** What the interface needs to know of them. */
-export const swatches = (list: Recipe[]): Paint[] => list.map(({ id, name, swatch }) => ({ id, name, swatch }));
+export const swatches = (list: Recipe[]): Paint[] => list.map(({ id, name, swatch, second }) => ({ id, name, swatch, second }));
 
 /** What differs from car to car; see `Design`. */
 interface Dress { paints: Recipe[]; art: THREE.Texture; hide: [number, number, number] }
 
 /**
  * The vertex attribute `tag` (x, y, z, w) means something else on every part:
- * - paint: metres to the nearest gap between panels, negative inside a panel's outline (the shader draws the groove where the sign changes; 1 is far away), shade 0..1 (1 is open), -, -
+ * - paint: metres to the nearest gap between panels, negative inside a panel's outline (the shader draws the groove where the sign changes; 1 is far away), shade 0..1 (1 is open), metres inside the second colour (0 or less is the first), -
  * - chrome: roughness added, -, -, -
  * - dark: colour as linear r, g, b, and roughness
  * - hide: brightness, how deep the pleats are 0..1 (they run along uv.x in metres), shade 0..1, -
@@ -55,7 +55,7 @@ export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress):
   const env = () => kit.probe.env();
 
   // ---- paint
-  const face = uniform(new THREE.Color()), edge = uniform(new THREE.Color()), spark = uniform(new THREE.Color()), metal = uniform(0.86), rough = uniform(0.33);
+  const face = uniform(new THREE.Color()), edge = uniform(new THREE.Color()), spark = uniform(new THREE.Color()), metal = uniform(0.86), rough = uniform(0.33), second = uniform(new THREE.Color());
   const paint = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 1, clearcoatRoughness: 0.022 });
   const d = tag.x.abs(), px = fwidth(tag.x).max(1e-5), half = px.mul(1.1).clamp(0.0026, 0.01);
   // The gap between two panels, never thinner than a pixel or so, or it would vanish a few metres away: black in the middle, its edges rolled over so that they catch light.
@@ -72,8 +72,10 @@ export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress):
   paint.normalNode = rolled(normalView.add(toView(flakes)).normalize());
   paint.clearcoatNormalNode = rolled(normalView.add(toView(mx_noise_vec3(positionLocal.mul(95))).mul(0.0035).mul(fall(0.0012, 0.006, positionLocal.fwidth().length()))).normalize());
   const glint = flakes.length().mul(3.4).clamp(0, 1).pow(4);
-  paint.colorNode = mix(mix(edge, face, facing.pow(0.85)), spark, glint.mul(0.25)).mul(gap.oneMinus());
-  paint.metalnessNode = metal.mul(gap.oneMinus()); paint.roughnessNode = mix(rough, float(1), gap); paint.clearcoatNode = gap.oneMinus(); paint.specularIntensityNode = gap.oneMinus();
+  // The second colour begins where the stored distance passes 0, so its edge is clean whatever the triangles are.
+  const two = smoothstep(0, fwidth(tag.z).max(1e-4), tag.z);
+  paint.colorNode = mix(mix(mix(edge, face, facing.pow(0.85)), spark, glint.mul(0.25)), second, two).mul(gap.oneMinus());
+  paint.metalnessNode = metal.mul(two.oneMinus()).mul(gap.oneMinus()); paint.roughnessNode = mix(rough, float(1), gap); paint.clearcoatNode = gap.oneMinus(); paint.specularIntensityNode = gap.oneMinus();
   paint.aoNode = tag.y.mul(gap.oneMinus()); paint.envNode = env();
 
   // ---- bright metal
@@ -125,7 +127,7 @@ export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress):
 
   return {
     paint, chrome, dark, hide, glass, lamps, rubber, decal,
-    setPaint(id) { const p = paints.find((x) => x.id === id) ?? paints[0]; face.value.set(p.face); edge.value.set(p.edge); spark.value.set(p.flake); metal.value = p.metal; rough.value = p.rough; },
+    setPaint(id) { const p = paints.find((x) => x.id === id) ?? paints[0]; face.value.set(p.face); edge.value.set(p.edge); spark.value.set(p.flake); metal.value = p.metal; rough.value = p.rough; second.value.set(p.second ?? p.face); },
     setLights(l) { u.head.value = l.head ? 1 : 0; u.tail.value = l.head ? 1 : 0; u.brake.value = l.brake ? 1 : 0; u.reverse.value = l.reverse ? 1 : 0; u.left.value = l.left ? 1 : 0; u.right.value = l.right ? 1 : 0; },
   };
 }

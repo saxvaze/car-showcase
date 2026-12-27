@@ -127,7 +127,7 @@ export class Ui {
   private nextCar(by: number) { const same = this.data.cars.filter((c) => c.category === this.car.category); this.showCar(same[(same.indexOf(this.car) + by + same.length) % same.length], true); }
   private showCar(car: CarEntry, tell = false) {
     const { el } = this; this.car = car; say(el.year, String(car.year)); say(el.name, car.name); say(el.line, car.line); el.facts.replaceChildren(...car.facts.slice(0, 4).map((f) => h('div', '', h('dt', 'label', f.label), h('dd', '', f.value)))); this.tabs.set(car.category);
-    const names = Object.fromEntries(car.paints.map((p) => [p.id, p.name])), next = new Choice('paints', 'Paint', car.paints.map((p) => ({ id: p.id, label: p.name, face: drawChip(p.swatch, 144, 84) })), (id) => { say(el.paintName, names[id]); this.on.paint?.(id); });
+    const names = Object.fromEntries(car.paints.map((p) => [p.id, p.name])), next = new Choice('paints', 'Paint', car.paints.map((p) => ({ id: p.id, label: p.name, face: drawChip(p.swatch, 144, 84, p.second) })), (id) => { say(el.paintName, names[id]); this.on.paint?.(id); });
     this.choices[this.choices.indexOf(this.paints)] = next; this.paints = next; this.parts.garage?.querySelector('.slot')?.replaceChildren(next.el);
     const fins = this.views?.items.get('fins'); if (fins) say(fins, car.views?.labels?.fins ?? 'Fins');
     const first = old('paint', ''), id = names[first] ? first : car.paints[0]?.id; if (id) { next.set(id); say(el.paintName, names[id]); }

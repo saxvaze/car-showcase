@@ -36,6 +36,8 @@ A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a
 | `npm run typecheck`, `npm run build` | |
 | `/?lab=city`, `car`, `people`, `street`, `fleet` ... | one part on its own (development only), see `src/lab/` |
 | `node tools/shot.mjs '/?lab=city' shots/x steps.mjs` | real Chrome, real key presses, pictures |
+| `CAR=starter node tools/shot.mjs '/' shots/x tools/car.mjs` | every picture a car has to be good in: garage, street, film, photo |
+| `npm run e2e` or `node tools/e2e.mjs start drive` | plays the whole game in real Chrome and says what is broken; one journey is about a minute |
 | `node tools/shot.mjs '/?lab=city' shots/x tools/passes.mjs` | what each drawing pass costs on the GPU |
 
 The design is in `docs/superpowers/specs/2026-12-27-chrome-hour-design.md`.
