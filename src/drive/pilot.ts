@@ -17,7 +17,7 @@ export class Pilot {
   readonly tour: Tour;
   /** Metres along the piece it is on; along the tour when `touring`. */
   along = 0;
-  private tracks: Track[] = []; private joins = 0; private planner: Planner | null = null; private last = { x: NaN, z: NaN };
+  private tracks: Track[] = []; private joins = 0; /** Where to go on along the next piece after a step back. */ private resume = 0; private planner: Planner | null = null; private last = { x: NaN, z: NaN };
   private out: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }; private lamps = { left: false, right: false };
   private wish = 0; private still = 0; private waited = 0; private go: Mark | null = null; private why = ''; private side: 'left' | 'right' | null = null;
   private near: Obstacle[] = []; private folk: Obstacle[] = []; private a: Box = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0 }; private b: Box = { ...this.a };
@@ -42,7 +42,7 @@ export class Pilot {
     let track = this.track; this.along = track.find(x, z, this.along, 1.5, 3 + Math.abs(v) * 0.2); let p = track.at(this.along); const off = track.aside(x, z, this.along);
     if (Math.abs(off) > 1.4 || Math.abs(turn(p.yaw, state.yaw)) > 0.9) { this.start(x, z, state.yaw, f.vehicles); return this.think(v); }
     if (track.closed) this.along = ((this.along % track.length) + track.length) % track.length;
-    else if (this.along > track.length - (this.tracks[1]?.dir === track.dir || this.tracks.length === 1 ? 0.02 : 0.12) && (this.next()?.dir === track.dir || Math.abs(v) < 0.05)) { this.along = this.tracks.length === 1 ? this.joins + this.along - track.length : 0; this.tracks.shift(); track = this.track; p = track.at(this.along); }
+    else if (this.along > track.length - (this.tracks[1]?.dir === track.dir || this.tracks.length === 1 ? 0.02 : 0.12) && (this.next()?.dir === track.dir || Math.abs(v) < 0.05)) { this.along = this.tracks.length === 1 ? this.joins + this.along - track.length : this.resume; this.resume = 0; this.tracks.shift(); track = this.track; p = track.at(this.along); }
 
     this.gather(state, f, x, z); const { dir } = track; this.steer(track, v, off, turn(p.yaw, state.yaw), dir);
     let a = dir > 0 ? this.pace(track, v, f) : this.shuffle(track, v);
@@ -50,7 +50,10 @@ export class Pilot {
     this.pedals(a, v, dir, dt); this.signal(track);
 
     // Somebody stands right in front and does not know where to go: roll back a step.
-    if (this.why === 'person' && this.still > 9 && !this.tracks.length) { const back: Spot[] = []; for (let u = 0; u <= 1.8; u += 0.5) back.push({ ...track.at(this.along - u) }); this.tracks = [new Track(back, false, -1)]; this.joins = this.along - 1.5; this.along = 0; this.still = 0; this.go = null; return out; }
+    if (this.why === 'person' && this.still > 9 && dir > 0) {
+      const back: Spot[] = [], on = this.along - 1.5; for (let u = 0; u <= 1.8; u += 0.5) back.push({ ...p, x: x + Math.sin(state.yaw) * u, z: z + Math.cos(state.yaw) * u, yaw: state.yaw, k: 0 });
+      if (this.tracks.length) this.resume = Math.max(0, on); else this.joins = on; this.tracks.unshift(new Track(back, false, -1)); this.along = 0; this.still = 0; this.go = null; return out;
+    }
     // Nothing has moved for a while and no light explains it: look for another way round, taking everybody as they stand.
     this.still = Math.abs(v) < 0.08 && this.why !== 'light' ? this.still + dt : 0; if (this.still > (this.tracks.length && !track.marks.length ? 7 : this.why === 'person' ? 25 : 42)) { this.still = 0; this.start(x, z, state.yaw, [...f.vehicles, ...f.walkers], true); }
     return out;
@@ -61,7 +64,7 @@ export class Pilot {
   // ---- finding the way ----
 
   private start(x: number, z: number, yaw: number, cars: Obstacle[], afresh = false) {
-    this.tracks = []; this.go = null; this.waited = 0; this.still = 0; this.side = null; this.planner = null;
+    this.tracks = []; this.resume = 0; this.go = null; this.waited = 0; this.still = 0; this.side = null; this.planner = null;
     if (!afresh) {
       // Already on the line, by luck or because the player is that good?
       let best = Infinity, at = -1; const t = this.tour; for (let s = 0; s < t.length; s += 0.5) { const p = t.at(s), d = Math.hypot(p.x - x, p.z - z) + Math.abs(turn(p.yaw, yaw)) * 6; if (d < best) { best = d; at = s; } }
@@ -155,10 +158,10 @@ export class Pilot {
   }
   /** Not beside us or behind: driving on does not bring us closer to them. */
   private inFront(w: Obstacle, track: Track) { const p = track.at(this.along); return -(w.x - p.x) * Math.sin(p.yaw) - (w.z - p.z) * Math.cos(p.yaw) > L * 0.4; }
-  /** Room along a piece driven backwards, for cars and people alike. */
+  /** Room along a piece driven backwards, for cars and people alike. Whoever is close already only counts if we come closer still. */
   private room(track: Track, v: number, look: number): number {
-    const p = this.box(track.at(this.along), this.a); void v; const pads = this.near.map((o) => Math.min(0.24, apart(p, o) - 0.03));
-    for (let s = 0.4; s < Math.min(look, track.length - this.along); s += 0.4) { this.box(track.at(this.along + s), this.a); for (let i = 0; i < this.near.length; i++) if (apart(this.a, this.near[i]) < pads[i]) return s; for (const w of this.folk) if (pointBox(w.x, w.z, this.a) - w.halfW < 0.7) return s; } return Infinity;
+    const p = this.box(track.at(this.along), this.a); void v; const pads = this.near.map((o) => Math.min(0.24, apart(p, o) - 0.03)), feet = this.folk.map((w) => Math.min(0.7, pointBox(w.x, w.z, p) - w.halfW - 0.03));
+    for (let s = 0.4; s < Math.min(look, track.length - this.along); s += 0.4) { this.box(track.at(this.along + s), this.a); for (let i = 0; i < this.near.length; i++) if (apart(this.a, this.near[i]) < pads[i]) return s; for (let i = 0; i < this.folk.length; i++) { const w = this.folk[i]; if (pointBox(w.x, w.z, this.a) - w.halfW < feet[i]) return s; } } return Infinity;
   }
 
   /** The light is green. Is the crossing free as well? */

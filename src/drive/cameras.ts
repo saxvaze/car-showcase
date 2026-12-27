@@ -7,7 +7,7 @@ import { pointBox } from './shape';
 export type CameraMode = 'chase' | 'low' | 'bonnet';
 const MODES: CameraMode[] = ['chase', 'low', 'bonnet'];
 /** How far behind, how high, and where it looks: metres from the middle of the car. */
-const CHASE = { back: 6.5, high: 1.75, aim: 1.02, ahead: 2.4 }, LOW = { side: -1.72, back: 4.35, high: 0.62 };
+const CHASE = { back: 6.5, high: 1.75, aim: 1.02, ahead: 2.4 }, LOW = { side: -1.85, back: 5.6, high: 0.62, across: 1.45 };
 
 /** Share of the way from a to b that is free of houses, 0..1. `wide` keeps the lens off the wall. */
 export function sight(ax: number, az: number, bx: number, bz: number, wide = 0.45): number {
@@ -51,7 +51,7 @@ export class PlayerCamera {
     let far: number, rise: number, yaw: number;
     // The point it looks at slides back onto the car when it is turned, so that the car stays the middle of an orbit.
     if (chase) { const base = Math.atan2(CHASE.high - CHASE.aim, CHASE.back); far = CHASE.back * this.near + this.pull * home; rise = clamp(base + o.pitch, -0.1, 1.25); yaw = this.yaw + o.yaw; to.set(s.position.x - sin * CHASE.ahead * home, CHASE.aim - 0.2 * (1 - home) + s.heave * 0.5, s.position.z - cos * CHASE.ahead * home); }
-    else { const side = LOW.side, back = LOW.back; far = Math.hypot(side, back) * (0.35 + 0.65 * this.near); rise = clamp(0.012 + o.pitch, -0.03, 1.2); yaw = s.yaw + turn(s.yaw, this.yaw) * 0.35 + Math.atan2(side, back) + o.yaw; const h = 0.55 + 0.45 * home; to.set(s.position.x - sin * 5.4 * home - cos * 0.35 * home, 0.78 * h + 0.12, s.position.z - cos * 5.4 * home + sin * 0.35 * home); }
+    else { const side = LOW.side, back = LOW.back; far = Math.hypot(side, back) * (0.35 + 0.65 * this.near); rise = clamp(0.012 + o.pitch, -0.03, 1.2); yaw = s.yaw + turn(s.yaw, this.yaw) * 0.35 + Math.atan2(side, back) + o.yaw; const h = 0.55 + 0.45 * home; to.set(s.position.x - sin * 5.4 * home + cos * LOW.across * home, 0.78 * h + 0.12, s.position.z - cos * 5.4 * home - sin * LOW.across * home); }
     const flat = Math.cos(rise) * far; at.set(s.position.x + Math.sin(yaw) * flat, (chase ? CHASE.aim : LOW.high) + Math.sin(rise) * far, s.position.z + Math.cos(yaw) * flat);
     // Never through a house: in quickly, out again slowly.
     const free = Math.max(0.36, sight(s.position.x, s.position.z, at.x, at.z)); this.free = cut || free < this.free ? damp(this.free, free, cut ? 1e-4 : 0.05, dt) : damp(this.free, free, 0.7, dt); const k = Math.min(this.free, free < 0.99 ? free + 0.02 : 1); at.x = s.position.x + (at.x - s.position.x) * k; at.z = s.position.z + (at.z - s.position.z) * k; if (k < 1) at.y += (1 - k) * 0.9;
@@ -65,6 +65,6 @@ export class PlayerCamera {
     const o = this.orbit, a = this.anchors?.bonnet ?? this.anchors?.eye, { at, up } = this; if (a) up.copy(a); else up.set(0, 1.19, -0.62);
     this.turned.setFromEuler(this.euler.set(s.pitch, s.yaw, -s.roll)); at.copy(up).applyQuaternion(this.turned); camera.position.set(s.position.x + at.x, at.y + s.heave, s.position.z + at.z); void dt;
     // A little into the bend, as a driver looks.
-    camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.euler.set(s.pitch * 0.55 - 0.075 - o.pitch, s.yaw + s.steer * 0.22 + o.yaw, -s.roll * 0.6)); return 50 * this.lens;
+    camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.euler.set(s.pitch * 0.55 - 0.05 - o.pitch, s.yaw + s.steer * 0.22 + o.yaw, -s.roll * 0.6)); return 50 * this.lens;
   }
 }

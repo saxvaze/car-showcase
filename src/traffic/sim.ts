@@ -306,8 +306,9 @@ export class Traffic {
 
   private go(c: Car, dt: number) {
     if (c.back > 0) { c.backV = Math.min(0.9, c.backV + 0.6 * dt, Math.sqrt(1.2 * c.back) + 0.02); const d = Math.min(c.back, c.backV * dt); c.v = 0; if (this.touches(c, -d) || this.backs(c, d) || c.s - d < 0.2 || this.cars.some((o) => !o.onTurn && o.lane === c.lane && o.s < c.s && !o.back && c.s - this.tail(c) - o.s - this.nose(o) < 1.3)) c.back = 0; else { c.back -= d; c.s -= d; c.odo -= d; c.offAt -= d; this.pose(c, -d); c.body.speed = -c.backV; } if (c.back < 0.01) c.back = c.backV = 0; return; }
-    if (c.v > 0 && this.touches(c, c.v * dt)) c.v = c.v > 1.5 && this.gap > 0.03 ? c.v - Math.min(c.v, 16 * dt) : 0;
-    c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.03 && c.a <= 0.02) c.v = 0; const ds = c.v * dt; c.s += ds; c.odo += ds;
+    c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.03 && c.a <= 0.02) c.v = 0;
+    // Asked after the pedal, not before: else it creeps a millimetre a step into whoever it waits for.
+    if (c.v > 0 && this.touches(c, c.v * dt)) c.v = c.v > 1.5 && this.gap > 0.03 ? c.v - Math.min(c.v, 16 * dt) : 0; const ds = c.v * dt; c.s += ds; c.odo += ds;
     if (!c.onTurn && c.s > c.lane.length) { c.s -= c.lane.length; c.onTurn = true; c.hold = true; }
     if (c.onTurn && c.s > c.turn.curve.length) { c.s -= c.turn.curve.length; c.lane = c.turn.to; c.onTurn = false; this.choose(c, this.focus); }
     // Its tail has to be off the crossing before somebody else may use it.
@@ -322,9 +323,10 @@ export class Traffic {
   }
   /** Would these few centimetres bring the body right up to somebody? The last word, whatever was decided before. */
   private touches(c: Car, ds: number): boolean {
-    let near = this.him !== null && Math.abs(this.him.x - c.x) + Math.abs(this.him.z - c.z) < 9; if (!near) for (const w of this.folk) if (Math.abs(w.x - c.x) + Math.abs(w.z - c.z) < 5.5) { near = true; break; } if (!near) return false;
+    let near = this.him !== null && Math.abs(this.him.x - c.x) + Math.abs(this.him.z - c.z) < 9; if (!near) for (const w of this.folk) if (Math.abs(w.x - c.x) + Math.abs(w.z - c.z) < 5.5) { near = true; break; } if (!near) for (const o of this.cars) if (o !== c && Math.abs(o.x - c.x) + Math.abs(o.z - c.z) < 8) { near = true; break; } if (!near) return false;
     this.at(c, ds, p); const L = c.kind.wheelbase, bx = p.x - c.rx, bz = p.z - c.rz, l = Math.hypot(bx, bz) || 1; probe.x = p.x - ((bx / l) * L) / 2; probe.z = p.z - ((bz / l) * L) / 2; probe.yaw = Math.atan2(-bx, -bz); probe.halfW = c.kind.halfW; probe.halfL = c.kind.halfL;
     if (this.him) { const d = (this.gap = apart(probe, this.him)); if (d < 0.12 && d < apart(c.body, this.him) - 1e-7) return true; }
+    for (const o of this.cars) if (o !== c && Math.abs(o.x - c.x) + Math.abs(o.z - c.z) < 8) { const d = (this.gap = apart(probe, o.body)); if (d < 0.3 && d < apart(c.body, o.body) - 1e-7) return true; }
     for (const w of this.folk) if (Math.abs(w.x - c.x) + Math.abs(w.z - c.z) < 5.5) { const d = (this.gap = pointBox(w.x, w.z, probe) - w.halfW); if (d < 0.16 && d < pointBox(w.x, w.z, c.body) - w.halfW - 1e-7) return true; }
     return false;
   }

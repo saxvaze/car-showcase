@@ -6,6 +6,7 @@ import { Drive } from '../src/drive/car';
 import { Pilot } from '../src/drive/pilot';
 import { tourTrack } from '../src/drive/route';
 import { HERO, apart, boxKerb, kerb, pointBox } from '../src/drive/shape';
+import { Crowd } from '../src/people/rules';
 import { parkedCars } from '../src/traffic';
 import { Traffic, type Kind, type Player } from '../src/traffic/sim';
 
@@ -16,14 +17,16 @@ const KINDS: Kind[] = [
 const parked: Obstacle[] = parkedCars(KINDS).map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, halfW: KINDS[c.kind].halfW, halfL: KINDS[c.kind].halfL, speed: 0 }));
 
 /** A whole city around the pilot: lights, traffic, people who cross. Counts everything that may not happen. */
-function tour(o: { minutes: number; start?: [number, number, number]; seed?: number; busy?: boolean; dt?: number; each?: (d: Drive, p: Pilot, t: number) => void }) {
+function tour(o: { minutes: number; start?: [number, number, number]; seed?: number; busy?: boolean; /** The people of the game itself instead of simple ones. */ real?: boolean; dt?: number; each?: (d: Drive, p: Pilot, t: number) => void }) {
   const d = new Drive(HERO), pilot = new Pilot(), dt = o.dt ?? 1 / 60, busy = o.busy !== false, r = rng(o.seed ?? 2), sim = new Traffic(KINDS, busy ? 14 : 0, o.seed ?? 2); d.reset(...(o.start ?? [START.x, START.z, START.yaw]));
   const vehicles: Obstacle[] = [...sim.cars.map((c) => c.body), ...parked], player: Player = { ...d.body, steer: 0, wheelbase: HERO.wheelbase }, eye = { x: 0, z: 0 };
-  const people = !busy ? [] : Array.from({ length: 22 }, (_, i) => ({ x: 0, z: 0, yaw: 0, halfW: 0.28, halfL: 0.28, speed: 0, c: CROSSINGS[(i * 5) % CROSSINGS.length], on: r() * -20, dir: 1, wait: 0 }));
+  const crowd = o.real ? new Crowd(28, o.seed ?? 2) : null, boxes = crowd?.all.map(() => ({ x: 0, z: 0, yaw: 0, halfW: 0.3, halfL: 0.26, speed: 0, c: CROSSINGS[0], on: 1, dir: 1, wait: 0 }));
+  const people = !busy || crowd ? [] : Array.from({ length: 22 }, (_, i) => ({ x: 0, z: 0, yaw: 0, halfW: 0.28, halfL: 0.28, speed: 0, c: CROSSINGS[(i * 5) % CROSSINGS.length], on: r() * -20, dir: 1, wait: 0 }));
   const f = { dt, t: 0, vehicles, walkers: people, car: d.state } as unknown as Frame, seen = { kerb: 9, car: 9, person: 9, red: 0, still: 0, km: 0, top: 0, crossings: new Set<string>(), mean: 0, roll: 0, jerk: 0, reversed: 0 }; let last = { x: d.body.x, z: d.body.z, t: 0, over: true, v: 0, a: 0 };
   for (let i = 0; i < (o.minutes * 60) / dt; i++) {
     const t = (f.t = i * dt);
-    for (const w of people) {
+    if (crowd) { crowd.step({ t, dt, focus: d.state.position, eye, car: d.body, vehicles }); people.length = 0; for (const w of crowd.all) if (w.out) people.push(Object.assign(boxes![w.id], { x: w.x, z: w.z, yaw: w.yaw, speed: Math.hypot(w.vx, w.vz) })); }
+    else for (const w of people) {
       const long = (w.c.walk === 'x' ? w.c.w : w.c.d) + 2;
       if (w.on <= 0) { w.on += dt; w.speed = 0; if (w.on > 0) { const l = lightsAt(w.c.node, t), mine = w.c.arm === 'n' || w.c.arm === 's' ? l.st : l.av; if (mine !== 'green' || l.left < 5) { w.on = -0.2; continue; } w.dir = r.chance(0.5) ? 1 : -1; const s = -w.dir * (long / 2); w.x = w.c.x + (w.c.walk === 'x' ? s : 0); w.z = w.c.z + (w.c.walk === 'z' ? s : 0); w.yaw = w.c.walk === 'x' ? (w.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : w.dir > 0 ? Math.PI : 0; } continue; }
       const nx = w.x - Math.sin(w.yaw) * 1.3 * dt, nz = w.z - Math.cos(w.yaw) * 1.3 * dt, into = (c: Obstacle) => Math.hypot(c.x - nx, c.z - nz) < 5 && pointBox(nx, nz, c) < 0.75 && pointBox(nx, nz, c) < pointBox(w.x, w.z, c);
@@ -49,7 +52,11 @@ describe('the tour as a line', () => {
 describe('the film driver', () => {
   it('drives twenty minutes through the living city without a scratch', () => {
     const s = tour({ minutes: 20 }); console.log('tour', { ...s, crossings: s.crossings.size });
-    expect(s.kerb).toBeGreaterThan(0.8); expect(s.car).toBeGreaterThan(0.3); expect(s.person).toBeGreaterThan(0.25); expect(s.red).toBe(0); expect(s.still).toBeLessThan(70); expect(s.km).toBeGreaterThan(4); expect(s.top).toBeLessThan(33); expect(s.crossings.size).toBeGreaterThan(14); expect(s.reversed).toBeLessThan(4);
+    expect(s.kerb).toBeGreaterThan(0.8); expect(s.car).toBeGreaterThan(0.3); expect(s.person).toBeGreaterThan(0.25); expect(s.red).toBe(0); expect(s.still).toBeLessThan(70); expect(s.km).toBeGreaterThan(4); expect(s.top).toBeLessThan(33); expect(s.crossings.size).toBeGreaterThan(14); expect(s.reversed).toBeLessThan(9); // a step back from somebody who stands in front takes 2.2 s
+  }, 40000);
+  it('never freezes in front of the people of the game', () => {
+    // This very evening once ended on a zebra, nose to nose with somebody, for thirteen minutes.
+    const s = tour({ minutes: 22, seed: 2, real: true }); expect(s.still).toBeLessThan(45); expect(s.person).toBeGreaterThan(0); expect(s.car).toBeGreaterThan(0.1); expect(s.red).toBe(0); expect(s.km).toBeGreaterThan(4.5);
   }, 40000);
   it('keeps to its line, also in bends', () => {
     const track = tourTrack(TOUR); let off = 0; tour({ minutes: 7, busy: false, each: (d, p) => { if (!p.touring) return; const x = d.state.position.x + Math.sin(d.state.yaw) * HERO.wheelbase / 2, z = d.state.position.z + Math.cos(d.state.yaw) * HERO.wheelbase / 2; off = Math.max(off, Math.abs(track.aside(x, z, p.along))); } }); expect(off).toBeLessThan(0.35);
@@ -67,6 +74,11 @@ describe('the film driver', () => {
   it('indicates right before a right turn and is quiet between crossings', () => {
     let right = 0, left = 0, none = 0, wrong = 0; tour({ minutes: 6, busy: false, each: (d, p) => { const i = p.indicators(); if (i.right) right++; else if (i.left) left++; else none++; if (Math.abs(d.state.steer) > 0.25 && p.touring && d.state.speed > 2 && (d.state.steer < 0 ? !i.right : !i.left)) wrong++; } });
     expect(right).toBeGreaterThan(60); expect(left).toBeGreaterThan(60); expect(none).toBeGreaterThan(right); expect(wrong).toBeLessThan(40);
+  });
+  it('rolls back a step from somebody who stands against the bonnet, but never into somebody behind', () => {
+    const back = (behind: boolean) => { const d = new Drive(HERO), pilot = new Pilot(), z = 60, nose = HERO.wheelbase / 2 + HERO.frontOverhang, folk: Obstacle[] = [{ x: AVENUES[1].at + 1.8, z: z - nose - 0.65, yaw: 1.5, halfW: 0.3, halfL: 0.26, speed: 0.03 }]; if (behind) folk.push({ x: AVENUES[1].at + 1.8, z: z + HERO.length - nose + 0.7, yaw: 0, halfW: 0.3, halfL: 0.26, speed: 0 });
+      const f = { dt: 1 / 60, t: 0, vehicles: parked, walkers: folk, car: d.state } as unknown as Frame; d.reset(AVENUES[1].at + 1.8, z, 0); let most = 0; for (let i = 0; i < 60 * 22; i++) { f.t += 1 / 60; d.step(1 / 60, pilot.controls(d.state, f), parked, folk); most = Math.max(most, d.state.position.z - z); } return most; };
+    const free = back(false); expect(free).toBeGreaterThan(1.1); expect(free).toBeLessThan(3); expect(back(true)).toBeLessThan(0.45);
   });
   it('takes over from the player in the middle of a drive', () => {
     const d = new Drive(HERO), pilot = new Pilot(), f = { dt: 1 / 60, t: 0, vehicles: parked, walkers: [], car: d.state } as unknown as Frame; d.reset(START.x, START.z, 0);
