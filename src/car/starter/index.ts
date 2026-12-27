@@ -25,10 +25,10 @@ const foot = round([[0, 0.872, -0.86], [0.4, 0.862, -0.8], [0.68, 0.845, -0.6], 
 const head = round([[0, 1.25, -0.3], [0.33, 1.245, -0.27], [0.53, 1.235, -0.17], [0.59, 1.23, 0], [0.6, 1.23, 0.3], [0.59, 1.225, 0.6], [0.52, 1.22, 0.78], [0.33, 1.215, 0.87], [0, 1.215, 0.9]]);
 const house = (u: number, v: number, out = 0): V3 => { const a = foot(v), b = head(v), k = 0.035 * Math.sin(Math.PI * u) + out, side = Math.min(1, a[0] / 0.7); return [a[0] + (b[0] - a[0]) * u + k * side, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u + (v < 0.5 ? -k : k) * (1 - side)]; };
 
-// ---- gaps between panels: closed lines, drawn into the paint by the shader
+// ---- gaps between panels: closed lines, drawn into the paint by the shader where the distance changes its sign
 const cabin = outline(range(0, 1, 60).map((t): V2 => { const p = foot(t); return [p[0] - 0.012, p[2]]; }).concat([[-1, 1.54], [-1, -0.85]]));
 const door = outline([[-0.62, 0.95], [-0.66, 0.6], [-0.6, 0.27], [0.5, 0.27], [0.58, 0.6], [0.56, 0.95]]), bonnet = outline([[-1, -2.02], [0.6, -1.98], [0.7, -0.9], [0, -0.93], [-1, -0.93]]), boot = outline([[-1, 1.63], [0.55, 1.6], [0.6, 2.18], [-1, 2.2]]);
-const gap = (p: V3) => Math.min(p[1] > 0.6 ? Math.abs(bonnet(p[0], p[2])) : 1, p[1] > 0.6 ? Math.abs(boot(p[0], p[2])) : 1, p[0] > 0.6 ? Math.abs(door(p[2], p[1])) : 1);
+const gap = (p: V3) => Math.min(p[1] > 0.6 ? bonnet(p[0], p[2]) : 1, p[1] > 0.6 ? boot(p[0], p[2]) : 1, p[0] > 0.6 ? door(p[2], p[1]) : 1);
 const arch = (p: V3) => (p[0] < 0.5 ? 1 : Math.min(...[-AXLE, AXLE].map((z) => Math.hypot(p[2] - z, p[1] - SIZE.wheelRadius) - 0.385)));
 
 const BLACK: Tag = [0.006, 0.006, 0.006, 0.85], LEAD: V3[] = [[0.58, 0.575, NOSE - 0.012]], REAR: V3[] = [[0.56, 0.6, TAIL + 0.012]];
@@ -45,13 +45,13 @@ function parts(): Parts {
   // Glass: tinted towards its rim.
   glass.both(() => glass.surface((u, v) => house(u, v), range(0, 1, 20), range(0, 1, 90), { tag: (_p, _n, u) => [Math.max(0, 1 - Math.min(u, 1 - u) / 0.08), 0, 0, 0] }));
   // Bright lines round the glass, bumpers, and a bar in the grille.
-  const bar = (y: number, z: number, wide: number, bend: number, r: number) => chrome.tube(range(-1, 1, 40).map((t): V3 => [t * wide, y, z + bend * t * t]), r, 14);
+  const bar = (y: number, z: number, wide: number, bend: number, r: number) => chrome.tube(range(-1, 1, 40).map((t): V3 => [t * wide, y, z + bend * t ** 8]), r, 14);
   chrome.both(() => { chrome.tube(range(0, 1, 70).map((t) => add(foot(t), [0, 0.004, 0])), 0.008, 8, { caps: false }); chrome.tube(range(0, 1, 70).map((t) => head(t)), 0.009, 8, { caps: false }); });
-  bar(0.4, NOSE - 0.045, 0.83, 0.2, 0.045); bar(0.46, TAIL + 0.045, 0.8, -0.2, 0.045); bar(0.525, NOSE - 0.02, 0.4, 0.01, 0.012);
+  bar(0.4, NOSE - 0.045, 0.88, 0.32, 0.045); bar(0.46, TAIL + 0.045, 0.87, -0.35, 0.045); bar(0.525, NOSE - 0.02, 0.4, 0.01, 0.012);
   // Closed off at both ends and below, with wells behind the wheels.
   for (const [u, flip] of [[0, false], [skin.nu - 1, true]] as const) { const half = range(0, skin.nv - 1, 40).map((v) => skin(u, v)), ring = [...half, ...half.slice(1).reverse().map((p): V3 => [-p[0], p[1], p[2]])]; (flip ? paint : dark).fan(ring, !flip, flip ? [1, 1, 0, 0] : BLACK); }
   dark.box(1.5, 0.03, 4, 0.01, place(0, 0.24, 0.1), { tag: BLACK });
-  dark.both(() => { for (const z of [-AXLE, AXLE]) dark.lathe([[0.02, 0], [0.4, 0], [0.4, 0.4]], 40, aim([0.48, SIZE.wheelRadius, z], [1, 0, 0]), { sharp: [1], tag: BLACK, arc: [0, Math.PI] }); });
+  dark.both(() => { for (const z of [-AXLE, AXLE]) dark.lathe([[0.02, 0], [0.4, 0], [0.4, 0.4]], 40, aim([0.48, SIZE.wheelRadius, z], [1, 0, 0]), { sharp: [1], tag: BLACK, arc: [Math.PI / 2, Math.PI * 1.5] }); });
   // Inside: dashboard, steering wheel, two benches.
   dark.box(1.36, 0.14, 0.2, 0.05, place(0, 0.8, -0.42), { tag: [0.02, 0.018, 0.016, 0.5] }); dark.tube(range(0, 1, 40).map((t): V3 => { const a = t * Math.PI * 2; return [-0.36 + Math.cos(a) * 0.19, 0.83 + Math.sin(a) * 0.17, -0.2 - Math.sin(a) * 0.08]; }), 0.012, 10, { closed: true, tag: [0.012, 0.012, 0.012, 0.35] });
   for (const z of [0.25, 1.0]) { hide.box(1.3, 0.2, 0.52, 0.07, place(0, 0.46, z), { tag: [1, 0.6, 0.8, 0], seg: 4 }); hide.box(1.3, 0.5, 0.16, 0.07, place(0, 0.7, z + 0.3, 0.2), { tag: [1, 0.6, 0.9, 0], seg: 4 }); }

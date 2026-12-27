@@ -24,7 +24,7 @@ interface Dress { paints: Recipe[]; art: THREE.Texture; hide: [number, number, n
 
 /**
  * The vertex attribute `tag` (x, y, z, w) means something else on every part:
- * - paint: metres to the nearest gap between panels (the shader draws the groove; 1 is far away), shade 0..1 (1 is open), -, -
+ * - paint: metres to the nearest gap between panels, negative inside a panel's outline (the shader draws the groove where the sign changes; 1 is far away), shade 0..1 (1 is open), -, -
  * - chrome: roughness added, -, -, -
  * - dark: colour as linear r, g, b, and roughness
  * - hide: brightness, how deep the pleats are 0..1 (they run along uv.x in metres), shade 0..1, -

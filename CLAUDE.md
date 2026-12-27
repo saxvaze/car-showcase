@@ -1,22 +1,72 @@
 # Chrome Hour
 
-Browser car showcase: three.js 0.188 `WebGPURenderer` + TSL, Vite, strict TypeScript, Vitest. Graphics come first; driving is slow on purpose. See README.md for keys, labs and tools.
+Browser car showcase: choose a car in the garage, choose a city, cruise slowly through a wet city night. three.js 0.188 `WebGPURenderer` + TSL, Vite, strict TypeScript, Vitest. No framework, no other runtime package. The picture comes first; there is nothing to win. Keys, labs and tools: README.md.
+
+**Asked for a new car?** Follow [docs/adding-a-car.md](docs/adding-a-car.md): one folder, one line, one test run. For other things see "Adding things" below.
 
 ## Rules
-- Metres, seconds, radians. Yaw 0 faces -z, x is east, traffic keeps right.
-- Everything is made in code. No downloaded models, textures or sounds.
-- Budget at High, 1600x900 on an M4 Pro: 60 fps, GPU under 14 ms of real work, about 330 draws. Measure with `tools/passes.mjs`: passes overlap on Apple GPUs, so only its merged "busy" number means anything. `cost().gpu` also counts waiting for the CPU.
-- Look at pictures before calling a visual change done, in at least a bright and a dark street.
+- Metres, seconds, radians. Yaw 0 faces -z, x is east, y up, traffic keeps right.
+- Everything is made in code: no downloaded models, textures or sounds, and no brand marks of others on signs.
+- The taste: glossy, realistic night, wet streets, metallic paint, warm shop light against blue night, slow and heavy movement. Nothing arcade.
+- Budget at High, 1600x900 on an M4 Pro: 60 fps, GPU under 14 ms of real work, about 330 draws, about 6 M triangles.
+- Look at pictures before calling a visual change done, in at least a bright street (the Square) and a dark one (a side street).
+- Nothing may allocate in a frame loop. Randomness comes from `rng(seed)` in `core/math.ts`, so every load is the same city.
+- Code style: short modules, plain words for names, a doc comment that says why. Shader code is untyped on purpose (`TSL as any`).
+- The starter car stays in the garage; the owner wants it there.
 
-## How the light works (`src/core`)
-- About 1000 lamps, all clustered, none with a shadow. The nearest few street lamps swap in a real shadow (`lamps.ts`). Lamps have a size (`SIZE` in `bounce.ts`), so nothing burns out next to them; the shader in `engine.ts` and `irradiance` must agree.
-- Bounced light is baked at load from boxes into two grids (`bounce.ts`, `city/light.ts`).
-- Wet ground mirrors the street through one planar picture (`mirror.ts`); `kit.mirror.at` once per material.
-- Car paint, chrome and nearby traffic mirror a live cube picture (`probe.ts`). Never use `probe.env()` on something drawn on `LAYER.PROBE`: it would sample the picture it is being drawn into.
-- See-through materials must not write normals or motion: `World.clear` does that for everything present when the world is prepared.
-- A material may sample more than 16 textures only because `Engine.create` asks for a higher limit.
+## Map of the code
+| | |
+|---|---|
+| `src/app.ts` | the flow: title, garage, maps, loading, drive, photo, menu, problem; owns the frame loop |
+| `src/core` | renderer, passes, light, reflections, sky, quality; `types.ts` holds every contract between parts |
+| `src/car` | the cars one can drive: `assemble.ts` (`Design`), `materials.ts`, `geo.ts` (modelling kit), a folder per car |
+| `src/garage`, `src/motion` | showroom; garage camera (`garage.ts`) and film cameras (`cinema.ts`) |
+| `src/city` | `plan.ts` (the map as numbers, everybody reads it), `street/`, `buildings/`, `signs/`, `light.ts`, `headlamps.ts` |
+| `src/drive` | car physics, input, driving cameras, the film driver, all sound |
+| `src/traffic`, `src/people` | rules (`sim.ts`, `rules.ts`: plain numbers, tested) apart from looks (`models/`, `cast.ts`) |
+| `src/ui` | every screen, plain DOM + CSS over the canvas; `plan.ts` draws the map, `script.ts` the lettering |
+| `src/lab` | one part on its own: `/?lab=car` ... (development only) |
+
+A piece of the world is a `Part { object, bounce?, update?(frame) }`, made by `createX(kit)` and given to `world.add`. `Kit` is all it may use: `lamps.add`, `mirror.at`, `probe.env`. `Frame` is all it knows each frame: time, eye, the player's car, everybody on the road and on foot.
+
+## Graphics
+**Light (`core`).** About 1000 lamps, clustered, none with a shadow; the nearest few street lamps swap in a real shadow (`lamps.ts`). Lamps have a size (`SIZE` in `bounce.ts`), so nothing burns out next to them; the shader in `engine.ts` and `irradiance` must agree. Power is in candela.
+**Bounced light.** Baked at load from boxes (`Part.bounce`) into probe grids (`bounce.ts`, `city/light.ts`). Whatever is big or shines should hand in boxes.
+**Reflections.** Wet ground mirrors the street through one planar picture (`mirror.ts`; `kit.mirror.at` once per material). Paint, chrome and nearby traffic mirror a live cube picture around the car (`probe.ts`), looked up as if the street were a canyon. Everything else uses one still picture taken after building (`World.capture`).
+**Passes (`View` in `engine.ts`).** Scene with normals and motion → ambient occlusion → temporal upscaling (High draws 2 of up to 5 million pixels) → motion blur → depth of field (photo, film, garage) → bloom → lens fringe, grading, ACES, grain. `QUALITY` sets the levels; `Pace` lowers the resolution when frames come late.
+**Sky (`sky.ts`).** Marched volumetric clouds, lit by city and moon, drawn one strip a frame. Haze is part of the same look (`SkyLook`).
+**Surfaces.** Physically based node materials. Detail comes from procedural textures and normal maps baked once on the GPU (`bake.ts`) or from maths in the shader, faded out before it gets smaller than a pixel.
+**Many of one thing.** Merged geometry or instancing with near and far versions; one material for many looks through vertex attributes. `LAYER.FINE`: only the camera sees it. `LAYER.PROBE`: also seen in the car's reflections, so keep it cheap.
+**Car paint.** Metallic base that darkens at flat angles, glinting flakes, clear coat, gaps between panels drawn by the shader from a distance stored in the vertices.
+
+## Physics (`src/drive/car.ts`)
+Own model, no engine: fixed steps of 1/120 s, blended for display. Rear-axle steering geometry, steering angle limited by speed (`lockAt`), a lazy torque curve (`pull`), three gears with a slipping converter, `drag`, body on springs (pitch, roll, heave), long road waves (`bumps`). Kerbs and cars are exact boxes (`shape.ts`); the car slides along them and never enters them. It brakes by itself for people and cars and never moves into a person. Top speed 60 km/h for every car. `NATURE` is the Cadillac; a car's `nature` names what it does differently (pull, brake, soft, idle, full, loud). `CarState` carries `size` and `nature`, so traffic, people, film driver and sound follow the car in use.
+
+## Sound (`src/drive/sound.ts`)
+Web Audio only, everything synthesised: two engine loops (easy and working) written bang by bang from a V8's firing order, tyres and wet hiss, wind, city hum, passing cars, the elevated train, horn, indicator relay, camera shutters, a street echo. Loops are written once; frames only move gains, pitches and filters. Silent until the first click (`unlock`). For another engine change `BANK`, `EACH`, `LATE`. `/?lab=drive` measures loudness: idle -24, cruise -17, horn -18 dBFS; the peak stays under -4.
+
+## Life in the street
+**Traffic.** Lanes, lights and right of way in `traffic/sim.ts`; 14 moving cars plus parked ones, far ones as cheap instances.
+**People.** `people/rules.ts` decides (walk, talk, wait, get out of the way, look, point, photograph, film, wave), `person.ts`/`gait.ts` move a skeleton, `cast.ts` holds four characters in three outfits each.
+**Film (K).** `Pilot` drives a round tour politely, `cinema.ts` picks shots by what lies ahead and what can be seen. Shots are written in the car's own space.
+
+## Adding things
+- **A car to drive:** [docs/adding-a-car.md](docs/adding-a-car.md).
+- **A car in traffic:** a `Form` (outline curves) plus a build function in `src/traffic/models/`, copied from `sedan.ts`, and a line in `kinds.ts`. Look at it with `/?lab=fleet`.
+- **A character:** a `Kind` in `src/people/cast.ts`, added to `CAST`. `/?lab=people`.
+- **A sign or a film on a screen:** `ADS` in `city/signs/ads.ts`, its place in `city/signs/plan.ts`. `/?lab=signs`.
+- **A lamp:** `kit.lamps.add({ at, color, power, reach })` before the light is baked, and a glowing surface where it hangs.
+- **A camera shot:** `SHOTS` in `motion/cinema.ts`; `/?lab=cinema`.
+- **A city:** an entry in `MAPS` (`app.ts`), `public/<id>.jpg`, a drawing in `ui/plan.ts`. `createCity` and `city/plan.ts` still know only one city, so the plan has to become a parameter first.
+
+## Checking
+`npm test` (rules and geometry, about 20 s), `npm run typecheck`, `npm run build`. Pictures with real key presses: `node tools/shot.mjs '/?lab=city&at=6,-60,0' shots/x steps.mjs` (`steps.mjs` format at the top of the tool). GPU cost: the same tool with `tools/passes.mjs`; passes overlap on Apple GPUs, so only its merged "busy" number means anything, and `cost().gpu` also counts waiting for the CPU. Labs offer `look([eye],[target],fov)`, `cost()`, and in `car` and `city` also `car` and `state`; the app is `window.app`.
 
 ## Traps
-- `car.pose` moves wheels and body only. The app sets `root.position` and `rotation.y`.
 - Shader and limit errors show up as a black or missing surface plus a console error, never as a crash: read the console.
-- Vite hot reload is off. Lab pages are imported by address, not by glob.
+- Never use `probe.env()` on something drawn on `LAYER.PROBE`: it would sample the picture it is being drawn into. Traffic close by uses `probe.env(true)`.
+- See-through materials must not write normals or motion. `World.clear` sees to that in `capture` and `prepare`; call it after adding something later, as `City.setCar` does.
+- A material may sample more than 16 textures only because `Engine.create` asks for a higher limit.
+- `smoothstep` with its ends swapped is undefined on some chips; three's direction helpers normalise, and a zero vector becomes NaN.
+- `car.pose` moves wheels and body only. The app sets `root.position` and `rotation.y`.
+- Vite hot reload is off: reload the page. Lab pages are imported by address, not by glob.

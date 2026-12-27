@@ -24,7 +24,7 @@ A gamepad works too.
 
 ## Adding a car or a city
 
-A car is a `CarEntry` in `src/car/index.ts`: name, facts, paints and a `build(kit)` that returns a `CarModel` (`src/core/types.ts`). A new category is one line in `CATEGORIES`. The garage and the menus need no changes.
+A car is one folder in `src/car/` and one line in `src/car/index.ts`. Start from a copy of `src/car/starter/`; [docs/adding-a-car.md](docs/adding-a-car.md) goes through it step by step. How the graphics, the driving and the sound are made is in [CLAUDE.md](CLAUDE.md).
 
 A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a plan like `src/city/plan.ts`. `createCity` still builds the one city there is, so a second one needs a choice there.
 

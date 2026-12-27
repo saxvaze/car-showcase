@@ -35,7 +35,7 @@ describe.each(DESIGNS.map((d): [string, Design] => [d.id, d]))('%s', (_id, d) =>
   it('is as big as it says, stands on its wheels and is the same on both sides', () => {
     const { lo, hi } = box([g.paint, g.chrome, g.lamps]), tyre = box([g.tyre]), paint = box([g.paint]);
     expect(Math.abs(lo[2] - front), `front ${lo[2]}`).toBeLessThan(0.12); expect(Math.abs(hi[2] - back), `back ${hi[2]}`).toBeLessThan(0.12); expect(Math.abs(hi[0] - lo[0] - size.width), `width ${hi[0] - lo[0]}`).toBeLessThan(0.06); expect(Math.abs(hi[1] - size.height), `height ${hi[1]}`).toBeLessThan(0.06);
-    expect(lo[1]).toBeGreaterThan(0.08); expect(tyre.hi[1]).toBeCloseTo(size.wheelRadius, 2); expect(paint.lo[0]).toBeCloseTo(-paint.hi[0], 3); expect(size.track / 2 + tyre.hi[0]).toBeLessThan(size.width / 2 + 0.02);
+    expect(lo[1]).toBeGreaterThan(0.08); expect(box([g.dark, g.hide]).lo[1], 'underside and wells').toBeGreaterThan(0.08); expect(box([g.dark]).hi[0], 'wells inside the body').toBeLessThan(size.width / 2); expect(tyre.hi[1]).toBeCloseTo(size.wheelRadius, 2); expect(paint.lo[0]).toBeCloseTo(-paint.hi[0], 3); expect(size.track / 2 + tyre.hi[0]).toBeLessThan(size.width / 2 + 0.02);
   });
   it('stays inside its budget', () => { let n = 0; for (const name of PARTS) n += (g[name].index!.count / 3) * (name === 'tyre' || name === 'cover' ? 4 : 1); expect(n).toBeLessThan(450_000); });
   it('has its lamps where the light comes from', () => {
