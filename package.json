@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5201 --strictPort",
     "test": "vitest run",
+    "e2e": "node tools/e2e.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
