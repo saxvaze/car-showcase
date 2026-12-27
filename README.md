@@ -9,7 +9,7 @@ npm install
 npm run dev      # http://localhost:5200
 ```
 
-You need a browser with WebGPU: a current Chrome, Edge or Safari.
+You need a browser with WebGPU. Built and tested in Chrome on a Mac; other browsers have not been tried.
 
 | Key | |
 |---|---|

@@ -65,6 +65,10 @@ export class App {
     const { engine } = this, paints = CARS[0].paints, last = keep.get('paint'); if (paints.some((p) => p.id === last)) this.paint = last!;
     this.garage = await createGarage(engine); this.showCar = await CARS[0].build(this.garage.world.kit); this.showCar.setPaint(this.paint); this.garage.setCar(this.showCar);
     this.showroom = new GarageCamera(this.garage.world.camera, () => this.garage.yaw); this.ui.settings({ quality: engine.quality, volume: this.sound.volume, paint: this.paint });
+    (engine.renderer as unknown as { onDeviceLost: (info: { reason?: string | null; message?: string }) => void }).onDeviceLost = (info) => {
+      if (info.reason === 'destroyed') return; console.error('Graphics device lost:', info.message);
+      engine.renderer.setAnimationLoop(null); this.sound.volume = 0; this.mode = 'problem'; this.input.enabled = false; this.ui.problem('The lights went out', 'The graphics card stopped answering. Reload the page to drive on.');
+    };
     await this.garage.world.prepare(); this.garage.reveal(); this.go('title');
     this.last = performance.now(); engine.renderer.setAnimationLoop(() => { const now = performance.now(), dt = (now - this.last) / 1000; this.last = now; if (!this.held) this.frame(dt); });
   }
@@ -132,7 +136,12 @@ export class App {
 }
 
 export async function openApp(host: HTMLElement): Promise<App | null> {
-  const sorry = () => { new Ui(host, { categories: CATEGORIES, cars: CARS, maps: MAPS }, {}).problem('This browser cannot draw the city', 'Chrome Hour needs WebGPU. Use a current Chrome, Edge or Safari on a computer.'); return null; };
-  const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu; if (!gpu || !(await gpu.requestAdapter().catch(() => null))) return sorry();
-  const app = new App(await Engine.create(host, savedQuality()), host); await app.open(); return app;
+  const sorry = (title: string, text: string) => { document.querySelectorAll('.ch').forEach((e) => e.remove()); new Ui(host, { categories: CATEGORIES, cars: CARS, maps: MAPS }, {}).problem(title, text); return null; };
+  type Gpu = { requestAdapter(o?: object): Promise<{ limits: { maxSampledTexturesPerShaderStage: number } } | null> };
+  const gpu = (navigator as unknown as { gpu?: Gpu }).gpu, adapter = gpu ? await gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null) : null;
+  if (!adapter) return sorry('This browser cannot draw the city', 'Chrome Hour needs WebGPU. Use a current Chrome, Edge or Safari on a computer.');
+  // The wet road reads more pictures at once than the smallest devices allow (see `Engine.create`).
+  if (adapter.limits.maxSampledTexturesPerShaderStage < 24) return sorry('This graphics card is too small for the city', 'Chrome Hour needs a computer with a newer graphics card.');
+  try { const app = new App(await Engine.create(host, savedQuality()), host); await app.open(); return app; }
+  catch (e) { console.error(e); return sorry('The garage did not open', 'Something went wrong while it was being built. Reload the page to try again.'); }
 }

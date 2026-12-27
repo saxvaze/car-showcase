@@ -18,5 +18,5 @@ Browser car showcase: three.js 0.188 `WebGPURenderer` + TSL, Vite, strict TypeSc
 
 ## Traps
 - `car.pose` moves wheels and body only. The app sets `root.position` and `rotation.y`.
-- `getLimits`-style surprises show up as a black or missing surface and a console error, not a crash: read the console.
+- Shader and limit errors show up as a black or missing surface plus a console error, never as a crash: read the console.
 - Vite hot reload is off. Lab pages are imported by address, not by glob.
