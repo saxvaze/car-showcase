@@ -4,7 +4,7 @@ html { font-size: clamp(13px, min(1vw, 1.7778vh), 25px); }
 .ch {
   --ink: #eef0f2; --dim: #b4bac1; --faint: rgb(238 240 242 / 0.34); --hair: rgb(238 240 242 / 0.2); --lamp: #ff5a36; --night: 5 6 8;
   --side: 4.5rem; --low: 11.75rem; --glide: cubic-bezier(0.22, 0.7, 0.12, 1); --slow: 1.1s; --bar: 60px;
-  position: fixed; inset: 0; z-index: 10; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; color: var(--ink);
+  position: fixed; inset: 0; z-index: 10; overflow: clip; pointer-events: none; user-select: none; -webkit-user-select: none; color: var(--ink);
   /* Optima was drawn in the years the car was. Where it is missing, its nearest relatives. */
   font: 400 1.0625rem/1.5 Optima, 'Ysabeau Office Variable', 'Ysabeau Office', Candara, 'Segoe UI', sans-serif; font-variant-numeric: lining-nums; -webkit-font-smoothing: antialiased;
   text-shadow: 0 0 1.5em rgb(0 0 0 / 0.6), 0 0 0.35em rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.55);
