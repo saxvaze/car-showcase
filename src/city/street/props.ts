@@ -1,0 +1,49 @@
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { N } from '../../core/bake';
+import { LAYER } from '../../core/types';
+import { AVENUES, STREETS } from '../plan';
+import type { Prints } from './prints';
+import { Heap, type Shape } from './sculpt';
+import type { GroundMaps } from './tar';
+const { abs, attribute, cameraViewMatrix, clamp, float, mix, normalWorldGeometry, positionWorld, smoothstep, step, texture, uv, vec2, vec3, vec4 } = TSL as any;
+
+/** One material for everything that stands on the street. What a corner is made of comes with the corner, see `sculpt.ts`. */
+export function propsMaterial(prints: Prints, maps: GroundMaps): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }) as N, c = attribute('tint', 'vec4'), s = attribute('surf', 'vec4'), ink = texture(prints.texture, uv()), n = normalWorldGeometry, flat = step(0.72, abs(n.y)), kind = c.w.mul(8);
+  const is = (k: number) => step(k - 0.5, kind).mul(step(kind, k + 0.5)), P = positionWorld, side = vec2(P.x.add(P.z), P.y), at = mix(side, P.xz, flat), bark = is(3);
+  const dirt = texture(maps.wear, at.div(1.9)).toVar(), fine = texture(maps.slab, mix(at.div(0.9), vec2(side.x.mul(2.6), side.y.mul(0.35)), bark)).toVar();
+  // Soot gathers low down and in patches; rain has washed the tops.
+  const low = smoothstep(0.75, 0.12, P.y), soot = clamp(low.mul(0.45).add(dirt.x.sub(0.5).mul(0.8)).add(dirt.w.sub(0.5).mul(0.6)), 0, 0.7), up = smoothstep(0.35, 0.9, n.y), glow = s.z.mul(s.z).mul(24).toVar(), own = step(0.004, glow);
+  const base = c.rgb.mul(c.rgb).mul(ink.rgb).toVar();
+  m.colorNode = vec4(base.mul(mix(soot.oneMinus(), float(0.12), own)).mul(mix(float(1), fine.z.mul(1.5).add(0.25), bark)), 1);
+  m.roughnessNode = clamp(s.x.mul(dirt.w.mul(0.7).add(0.68)).add(soot.mul(0.22)).mul(mix(float(1), float(0.55), up)), 0.06, 1); m.metalnessNode = s.y.mul(soot.mul(0.5).oneMinus());
+  m.emissiveNode = base.mul(glow);
+  // Cast and painted metal is never quite even. Bark is not even at all.
+  const rough = fine.xy.mul(2).sub(1).mul(mix(float(0.07), float(1.3), bark)); m.normalNode = cameraViewMatrix.mul(vec4(n.add(vec3(rough.x, rough.y, rough.x.negate()).mul(vec3(1, float(1).sub(bark), 1))), 0)).xyz.normalize();
+  return m;
+}
+
+/** The street is cut into one piece per crossing, so that what is behind the camera or round the corner costs nothing. */
+export interface Piece { col: number; row: number; main: Heap; fine: Heap; leaves: THREE.Object3D[]; meshes: THREE.Object3D[]; small: THREE.Object3D[] }
+export class Pieces {
+  readonly all: Piece[] = [];
+  constructor() { for (let col = 0; col < AVENUES.length; col++) for (let row = 0; row < STREETS.length; row++) this.all.push({ col, row, main: new Heap(), fine: new Heap(), leaves: [], meshes: [], small: [] }); }
+  static col = (x: number) => Math.min(AVENUES.length - 1, Math.max(0, Math.round((x - AVENUES[0].at) / 120)));
+  static row = (z: number) => Math.min(STREETS.length - 1, Math.max(0, Math.round((z - STREETS[0].at) / 120)));
+  at(x: number, z: number) { return this.all[Pieces.col(x) * STREETS.length + Pieces.row(z)]; }
+  /** Stamps a shape. Small things are left out of the mirror and disappear in the distance. */
+  put(s: Shape, x: number, y: number, z: number, yaw = 0, o: { fine?: boolean; k?: number; tint?: number } = {}) { const p = this.at(x, z); (o.fine ? p.fine : p.main).put(s, x, y, z, yaw, o.k ?? 1, o.tint ?? 1); }
+
+  build(material: THREE.Material, into: THREE.Object3D) {
+    for (const p of this.all) for (const heap of ['main', 'fine'] as const) {
+      if (p[heap].empty) continue; const mesh = new THREE.Mesh(p[heap].build(), material); mesh.name = `${heap} ${p.col}${p.row}`; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+      if (heap === 'main') { mesh.castShadow = true; p.meshes.push(mesh); } else { mesh.layers.set(LAYER.FINE); p.small.push(mesh); } into.add(mesh);
+    }
+  }
+  /** Down in a street one sees along it and along the avenue, and a little round the corners. From above one sees everything. */
+  see(eye: THREE.Vector3) {
+    const c = Pieces.col(eye.x), r = Pieces.row(eye.z), high = eye.y > 16;
+    for (const p of this.all) { const dc = Math.abs(p.col - c), dr = Math.abs(p.row - r), on = high || dc === 0 || dr === 0 || (dc <= 1 && dr <= 1), far = Math.hypot(Math.max(0, Math.abs(eye.x - AVENUES[p.col].at) - 60), Math.max(0, Math.abs(eye.z - STREETS[p.row].at) - 60)); for (const m of p.meshes) m.visible = on; for (const m of p.leaves) m.visible = on; for (const m of p.small) m.visible = on && far < 42; }
+  }
+}

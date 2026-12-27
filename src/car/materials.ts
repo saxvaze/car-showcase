@@ -1,0 +1,114 @@
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { N } from '../core/bake';
+import type { CarLights, Kit, Paint } from '../core/types';
+import { atlas } from './atlas';
+import { LAMP } from './front';
+// three's node types fight more than they help, so shader code is untyped on purpose.
+const { Fn, attribute, cameraPosition, clearcoatNormalView, float, floor, fract, faceDirection, fwidth, int, mix, modelViewMatrix, normalLocal, normalView, positionLocal, positionView, positionViewDirection, positionWorld, smoothstep, select, sin, texture, uniform, uv, vec2, vec3, vec4, dot, mx_noise_vec3 } = TSL as any;
+
+interface Recipe extends Paint { /** Looking straight at it, and along it. */ face: string; edge: string; flake: string; metal: number; rough: number }
+/** Metallic colours: the light passes through more lacquer at a flat angle, so the edges run deeper. */
+export const RECIPES: Recipe[] = [
+  { id: 'ruby', name: 'Ruby Metallic', swatch: '#8f0c1a', face: '#c30a1c', edge: '#4a020a', flake: '#ff7a66', metal: 0.86, rough: 0.33 },
+  { id: 'black', name: 'Ebony', swatch: '#0b0b0d', face: '#0b0b0d', edge: '#050506', flake: '#8b93a3', metal: 0.35, rough: 0.34 },
+  { id: 'champagne', name: 'Champagne', swatch: '#b59a6c', face: '#c9ab78', edge: '#6e5330', flake: '#ffe9c2', metal: 0.92, rough: 0.34 },
+  { id: 'midnight', name: 'Midnight Blue', swatch: '#10264f', face: '#123a86', edge: '#030a20', flake: '#7fb4ff', metal: 0.86, rough: 0.33 },
+  { id: 'emerald', name: 'Emerald', swatch: '#0c4a33', face: '#0a6a45', edge: '#02180f', flake: '#8dffc9', metal: 0.86, rough: 0.33 },
+];
+
+const tag: N = attribute('tag', 'vec4');
+/** 1 below `a`, 0 above `b`. (smoothstep with its ends swapped is undefined on some graphics chips.) */
+const fall = (a: N, b: N, x: N): N => smoothstep(a, b, x).oneMinus();
+/** A small tilt from car space to view space, keeping its length: three's own helper normalises, and a zero tilt becomes NaN. */
+const toView = (v: N): N => modelViewMatrix.mul(vec4(v, 0)).xyz;
+/** Tilts a view normal by a height in metres, from how it changes between neighbouring pixels. */
+const bent = Fn(([height, n]: N) => {
+  const sx = positionView.dFdx(), sy = positionView.dFdy(), r1 = sy.cross(n), r2 = n.cross(sx), det = sx.dot(r1).mul(faceDirection).toVar();
+  return det.abs().mul(n).sub(det.sign().mul(height.dFdx().mul(r1).add(height.dFdy().mul(r2)))).normalize();
+});
+const hash3 = Fn(([p]: N) => { const q = fract(vec3(p).mul(vec3(0.1031, 0.103, 0.0973))).toVar(); q.addAssign(dot(q, q.yxz.add(33.33))); return fract(q.xxy.add(q.yxx).mul(q.zyx)); });
+
+export interface Materials {
+  paint: THREE.Material; chrome: THREE.Material; dark: THREE.Material; hide: THREE.Material; glass: THREE.Material; lamps: THREE.Material; rubber: THREE.Material; decal: THREE.Material;
+  setPaint(id: string): void; setLights(l: CarLights): void;
+}
+
+export function materials(kit: Kit): Materials {
+  const env = () => kit.probe.env(), art = atlas();
+
+  // ---- paint
+  const face = uniform(new THREE.Color()), edge = uniform(new THREE.Color()), spark = uniform(new THREE.Color()), metal = uniform(0.86), rough = uniform(0.33);
+  const paint = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 1, clearcoatRoughness: 0.022 });
+  const d = tag.x.abs(), px = fwidth(tag.x).max(1e-5), half = 0.0021;
+  // The gap between two panels: black in the middle, its edges rolled over so that they catch light.
+  const gap = fall(float(half).sub(px.mul(0.75)), px.mul(0.75).add(half), d).mul(fall(0.004, 0.012, px)).toVar();
+  const roll = smoothstep(half, half + 0.0045, d).oneMinus().mul(-0.0016).mul(fall(0.0015, 0.004, px));
+  const flakes = Fn(() => {
+    // Two sizes of flake lying at random angles in the lacquer; each fades out before it gets smaller than a pixel.
+    const p = positionLocal, wide = p.fwidth().length().toVar(), n = vec3(0).toVar();
+    for (const [size, k] of [[0.0011, 0.34], [0.0032, 0.2]]) { const c = floor(p.div(size)), h = hash3(c.add(217)).sub(0.5); n.addAssign(h.mul(2 * k).mul(fall(size * 0.25, size * 0.9, wide))); }
+    return n;
+  })().toVar();
+  const smoothN = normalView, facing = smoothN.dot(positionViewDirection).clamp(0, 1).toVar();
+  paint.normalNode = bent(roll, normalView.add(toView(flakes)).normalize());
+  paint.clearcoatNormalNode = bent(roll, normalView.add(toView(mx_noise_vec3(positionLocal.mul(95))).mul(0.0035).mul(fall(0.0012, 0.006, positionLocal.fwidth().length()))).normalize());
+  const glint = flakes.length().mul(2.2).clamp(0, 1).pow(3);
+  paint.colorNode = mix(mix(edge, face, facing.pow(0.85)), spark, glint.mul(0.4)).mul(gap.oneMinus());
+  paint.metalnessNode = metal.mul(gap.oneMinus()); paint.roughnessNode = mix(rough, float(1), gap); paint.clearcoatNode = gap.oneMinus(); paint.specularIntensityNode = gap.oneMinus();
+  paint.aoNode = tag.y.mul(gap.oneMinus()); paint.envNode = env();
+
+  // ---- bright metal
+  const chrome = new THREE.MeshStandardNodeMaterial({ metalness: 1 }); chrome.colorNode = vec3(0.71, 0.72, 0.735); chrome.roughnessNode = tag.x.add(0.045); chrome.envNode = env();
+
+  // ---- black parts, carpet, lining: colour and roughness come with the vertices
+  const dark = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); dark.colorNode = tag.xyz; dark.roughnessNode = tag.w;
+
+  // ---- leather: fine grain, pleats where wanted
+  const hide = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, side: THREE.DoubleSide });
+  const at = positionLocal, grain = mx_noise_vec3(at.mul(420)).x.mul(0.00016).mul(fall(0.0008, 0.003, at.fwidth().length())), pleat = sin(uv().x.mul(Math.PI * 2 / 0.052)).abs().oneMinus().pow(6).mul(tag.y);
+  hide.normalNode = bent(grain.sub(pleat.mul(0.004)), normalView); hide.colorNode = vec3(0.17, 0.0105, 0.02).mul(tag.x).mul(pleat.mul(0.6).oneMinus()); hide.roughnessNode = float(0.42).add(pleat.mul(0.2)); hide.aoNode = tag.z;
+
+  // ---- glass: only its reflections are added, and it darkens what is behind it a little. No second pass.
+  const glass = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.015, ior: 1.75, transparent: true, depthWrite: false, side: THREE.FrontSide });
+  glass.blending = THREE.CustomBlending; glass.blendSrc = THREE.OneFactor; glass.blendDst = THREE.OneMinusSrcAlphaFactor; glass.blendSrcAlpha = THREE.OneFactor; glass.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  glass.colorNode = mix(vec3(0.004, 0.012, 0.011), vec3(0.02, 0.09, 0.075), tag.x.pow(2)); glass.opacityNode = mix(float(0.24), float(0.72), tag.x.pow(3)); glass.envNode = env();
+
+  // ---- lamps
+  const u = { head: uniform(0), tail: uniform(0), brake: uniform(0), reverse: uniform(0), left: uniform(0), right: uniform(0) };
+  const lamps = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 1, clearcoatRoughness: 0.02 });
+  const kind = tag.x, is = (k: number) => kind.sub(k).abs().lessThan(0.5), q = uv(), r = q.length(), turning = select(positionLocal.x.greaterThan(0), u.right, u.left);
+  const red = is(LAMP.bullet).or(is(LAMP.ring));
+  // Pressed ribs of the glass: upright flutes in the headlamps, rings in the others.
+  const near = fall(0.0015, 0.006, positionLocal.fwidth().length());
+  const tilt = select(is(LAMP.head), vec2(sin(q.x.mul(46)).mul(0.32), sin(q.y.mul(9)).mul(0.1)).sub(q.mul(0.75)), select(is(LAMP.park), q.div(r.max(0.05)).mul(sin(r.mul(58)).mul(0.42)).sub(q.mul(0.6)), select(is(LAMP.reverse), q.div(r.max(0.05)).mul(sin(r.mul(40)).mul(0.3)).sub(q.mul(0.5)), vec2(sin(q.x.mul(Math.PI * 2 * 30)).mul(0.22), sin(q.y.mul(34)).mul(0.16)))));
+  lamps.normalNode = normalView.add(toView(vec3(tilt, 0)).mul(mix(float(0.55), float(1), near))).normalize(); lamps.clearcoatNormalNode = normalView;
+  lamps.colorNode = select(red, vec3(0.42, 0.006, 0.012), select(is(LAMP.park).and(tag.y.greaterThan(0.75)), vec3(0.72, 0.62, 0.46), vec3(0.72, 0.74, 0.76))); lamps.metalnessNode = select(red, float(0.55), float(0.92)); lamps.roughnessNode = select(red, float(0.22), float(0.14)); lamps.envNode = env();
+  const look = clearcoatNormalView.dot(positionViewDirection).clamp(0, 1), flute = sin(q.x.mul(46)).mul(0.22).add(0.9), knurl = sin(q.x.mul(Math.PI * 2 * 30)).mul(0.14).add(sin(q.y.mul(34)).mul(0.12)).add(0.85);
+  const warm = vec3(1, 0.84, 0.6), amber = vec3(1, 0.36, 0.03), ruby = vec3(1, 0.022, 0.018);
+  const headGlow = warm.mul(r.mul(r).mul(-5).exp().mul(16).add(r.oneMinus().max(0).mul(3.2))).mul(flute).mul(u.head);
+  const parkGlow = mix(warm.mul(r.mul(r).mul(-4).exp().mul(2.6).add(0.5)).mul(u.head), amber.mul(r.mul(r).mul(-3).exp().mul(8).add(1.2)), turning.mul(tag.y.greaterThan(0.75).select(1, 0)));
+  const hot = look.pow(1.6).mul(0.85).add(0.15), stop = u.tail.mul(1.25).add(u.brake.mul(7.5));
+  const redGlow = ruby.mul(stop.mul(0.75).add(turning.mul(7.5))).mul(hot).mul(knurl).add(vec3(1, 0.16, 0.05).mul(look.pow(7)).mul(u.brake.mul(3.6).add(turning.mul(3)).add(u.tail.mul(0.3))));
+  const backGlow = vec3(1, 0.93, 0.8).mul(r.mul(r).mul(-3).exp().mul(9).add(1)).mul(u.reverse);
+  lamps.emissiveNode = select(is(LAMP.head), headGlow, select(is(LAMP.park), parkGlow, select(red, redGlow, backGlow)));
+
+  // ---- tyres: white band, tread with fine cuts, raised lettering; also the crest and the rim
+  const rubber = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), ang = uv().x, white = tag.x, tread = tag.y, part = tag.z, isArt = part.sub(1).abs().lessThan(0.5), isRim = part.sub(2).abs().lessThan(0.5), isIron = part.sub(3).abs().lessThan(0.5);
+  const cuts = smoothstep(0.3, 0.42, fract(ang.mul(150).add(sin(uv().y.mul(260)).mul(0.22))).sub(0.5).abs().mul(2)).oneMinus().mul(tread), script = texture(art, vec2(fract(ang.mul(2)), fall(0.0725, 0.088, uv().y).mul(0.055).add(0.425))).r.mul(part.lessThan(0.5).select(1, 0)).mul(white.oneMinus()).mul(uv().y.greaterThan(0.072).select(1, 0)).mul(tread.oneMinus());
+  const fade = fall(0.0015, 0.006, positionLocal.fwidth().length());
+  rubber.normalNode = bent(script.mul(0.0012).sub(cuts.mul(0.0025)).mul(fade), normalView);
+  const crest = texture(art, uv()).rgb, dust = mx_noise_vec3(positionLocal.mul(38)).x.mul(0.5).add(0.5);
+  rubber.colorNode = select(isArt, crest, select(isRim, vec3(0.3, 0.008, 0.016), select(isIron, vec3(0.02), mix(vec3(0.0125).mul(dust.mul(0.5).add(0.8)).mul(cuts.mul(0.6).oneMinus()), vec3(0.62, 0.61, 0.58).mul(dust.mul(0.06).add(0.95)), white))));
+  rubber.roughnessNode = select(isArt, float(0.18), select(isRim, float(0.25), mix(float(0.72).add(dust.mul(0.16)), float(0.46), white))); rubber.envNode = env(); rubber.aoNode = isArt.or(isRim).select(float(1), float(0.55));
+
+  // ---- plates and dials
+  const decal = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0 }); const ink = texture(art, uv()).rgb; decal.colorNode = ink; decal.emissiveNode = ink.mul(tag.x).mul(u.head.mul(0.75).add(0.02)); decal.normalNode = bent(ink.r.mul(0.0016).mul(tag.x.oneMinus()).mul(fall(0.0012, 0.004, positionLocal.fwidth().length())), normalView);
+
+  void int; void vec4; void positionWorld; void cameraPosition; void normalLocal;
+  return {
+    paint, chrome, dark, hide, glass, lamps, rubber, decal,
+    setPaint(id) { const p = RECIPES.find((x) => x.id === id) ?? RECIPES[0]; face.value.set(p.face); edge.value.set(p.edge); spark.value.set(p.flake); metal.value = p.metal; rough.value = p.rough; },
+    setLights(l) { u.head.value = l.head ? 1 : 0; u.tail.value = l.head ? 1 : 0; u.brake.value = l.brake ? 1 : 0; u.reverse.value = l.reverse ? 1 : 0; u.left.value = l.left ? 1 : 0; u.right.value = l.right ? 1 : 0; },
+  };
+}
