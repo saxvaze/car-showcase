@@ -10,7 +10,7 @@ import type { Pieces } from './props';
 import { curve, sculpt, shade, skin, type V3 } from './sculpt';
 import type { GroundMaps } from './tar';
 import type { Trees } from './trees';
-const { Fn, cameraPosition, cameraViewMatrix, float, mix, positionWorld, smoothstep, texture, time, vec2, vec3, vec4 } = TSL as any;
+const { Fn, cameraPosition, cameraViewMatrix, float, hash, mix, positionWorld, smoothstep, texture, time, vec2, vec3, vec4 } = TSL as any;
 const { IRON, STEEL, WOOD, RUBBER, WHITE } = SKINS;
 
 /** Black water with a slow chop. The lights of the far bank are so far away that the mirror of the street, three metres higher, still shows them in the right place. */
@@ -21,8 +21,19 @@ function water(kit: Kit, maps: GroundMaps): THREE.Mesh {
   const slope = (size: number, vx: number, vz: number) => { const at = P.div(size).add(vec2(t.mul(vx / size), t.mul(vz / size))), h = (o: N) => texture(maps.wear, at.add(o)).x, d = e / size * (size / 9); return vec2(h(vec2(d, 0)).sub(h(vec2(-d, 0))), h(vec2(0, d)).sub(h(vec2(0, -d)))); };
   const chop = slope(23, 0.5, 0.22).mul(1.5).add(slope(7.3, -0.34, 0.42).mul(0.9)).add(a.w.sub(0.5).mul(b.w.sub(0.5)).mul(0.5)).mul(mix(float(0.05), float(0.3), calm)), n = vec3(chop.x, 1, chop.y.mul(0.35)).normalize();
   m.colorNode = vec4(vec3(0.004, 0.0065, 0.008).add(vec3(0.004, 0.006, 0.006).mul(a.x)), 1); m.roughnessNode = float(0.2); m.metalnessNode = float(0); m.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz; m.envNode = vec3(0);
-  // The sky lies dark on it, the lamps of the other side in long bright streaks.
-  m.emissiveNode = Fn(() => { const seen = kit.mirror.at(mix(float(0.46), float(0.36), calm), n).toVar(); return seen.mul(mix(float(0.7), float(4.5), smoothstep(0.01, 0.09, seen.dot(vec3(0.3, 0.5, 0.2)))).mul(smoothstep(0.3, 0.75, a.x.mul(0.5).add(b.x.mul(0.5))).mul(1.3).add(0.35))).add(vec3(0.002, 0.0035, 0.005)); })(); m.fog = false;
+  // Lamps of the far shore: each lies on the water as a broken line towards the viewer, the longer the higher it hangs.
+  const SHORE = 540, streaks = Fn(() => {
+    const d = P.sub(cameraPosition.xz).toVar(), ahead = d.x.max(1), at = cameraPosition.z.add(d.y.div(ahead).mul(float(SHORE).sub(cameraPosition.x))).toVar(), run = d.length(), high = cameraPosition.y.sub(WATER_Y).max(0.5), sum = vec3(0).toVar();
+    for (const [size, k, seed] of [[4.5, 0.5, 11], [11, 1.1, 47], [29, 1.5, 83]]) {
+      const x = at.div(size).add(chop.x.mul(0.9)).toVar(), id = x.floor().add(4000 + seed * 100), r = (o: number) => hash(id.add(o * 977)), across = x.fract().sub(0.5).abs(), lamp = r(1).pow(6).mul(k), top = r(2).pow(2).mul(170).add(6), near = high.div(high.add(top)).mul(SHORE - WATER_X);
+      const glitter = smoothstep(0.34, 0.66, a.w.mul(0.45).add(b.w.mul(0.55))).mul(1.5).add(0.12);
+      sum.addAssign(mix(vec3(1, 0.62, 0.3), mix(vec3(0.75, 0.88, 1), vec3(1, 0.2, 0.22), smoothstep(0.9, 0.92, r(4))), smoothstep(0.55, 0.75, r(3))).mul(lamp).mul(smoothstep(0.34, 0.04, across)).mul(smoothstep(near, near.mul(2.6).add(20), run)).mul(glitter));
+    }
+    return sum.mul(smoothstep(0, 20, d.x));
+  })();
+  // The sky lies dark on it.
+  m.emissiveNode = Fn(() => { const seen = kit.mirror.at(mix(float(0.46), float(0.36), calm), n).toVar(); return seen.mul(mix(float(0.7), float(4.5), smoothstep(0.01, 0.09, seen.dot(vec3(0.3, 0.5, 0.2)))).mul(smoothstep(0.3, 0.75, a.x.mul(0.5).add(b.x.mul(0.5))).mul(1.3).add(0.35)))
+    .add(vec3(0.002, 0.0035, 0.005)).add(streaks); })(); m.fog = false;
   const x1 = 1400, g = new THREE.PlaneGeometry(x1 - WATER_X, 1700, 1, 1).rotateX(-Math.PI / 2); g.translate((x1 + WATER_X) / 2, WATER_Y, 0); const mesh = new THREE.Mesh(g, m); mesh.name = 'water'; mesh.layers.set(LAYER.FINE); mesh.receiveShadow = false; mesh.renderOrder = 3; return mesh;
 }
 

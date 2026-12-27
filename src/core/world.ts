@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
 import { bakeBounce, litTiles, type Volume } from './bounce';
 import { Engine, QUALITY, View } from './engine';
 import { Lamps } from './lamps';
@@ -33,8 +34,13 @@ export class World {
 
   get kit(): Kit { return { renderer: this.engine.renderer, quality: this.engine.quality, lamps: this.lamps, mirror: this.mirror, probe: this.probe }; }
 
+  /** See-through materials write nothing into the pictures of normals and motion. */
+  private clear() {
+    const { mrt, vec4 } = TSL as any; this.scene.traverse((o) => { for (const m of [(o as THREE.Mesh).material ?? []].flat() as THREE.NodeMaterial[]) if (m.transparent && !m.mrtNode) { m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); m.needsUpdate = true; } });
+  }
+
   /** Takes a picture of the finished place, once, for all glass and metal that does not have the live one. */
-  capture(at: [number, number, number], strength = 1) { this.scene.environmentNode = null; const env = stillEnv(this.engine.renderer, this.scene, new THREE.Vector3(...at)); this.scene.environmentNode = env; this.scene.environmentIntensity = strength; }
+  capture(at: [number, number, number], strength = 1) { this.clear(); this.scene.environmentNode = null; const env = stillEnv(this.engine.renderer, this.scene, new THREE.Vector3(...at)); this.scene.environmentNode = env; this.scene.environmentIntensity = strength; }
 
   add(part: Part) { this.parts.push(part); this.scene.add(part.object); return part; }
 
@@ -59,7 +65,7 @@ export class World {
 
   /** Builds every shader before anything is shown, so nothing stops later. */
   async prepare() {
-    const { renderer } = this.engine; this.camera.layers.enable(LAYER.FINE);
+    this.clear(); const { renderer } = this.engine; this.camera.layers.enable(LAYER.FINE);
     const seen: THREE.Object3D[] = []; this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; seen.push(o); } });
     this.update(0); this.probe.update(this.frame.focus, true); await renderer.compileAsync(this.scene, this.camera); this.render(1 / 60); this.render(1 / 60);
     for (const o of seen) o.frustumCulled = true;

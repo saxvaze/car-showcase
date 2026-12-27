@@ -72,7 +72,8 @@ export class View {
   private build() {
     this.dispose();
     const { scene, camera, u } = this, q = QUALITY[this.engine.quality], scale = this.engine.scale, pipe = new THREE.RenderPipeline(this.engine.renderer);
-    const p: N = (this.pass = pass(scene, camera)); p.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity })); p.setResolutionScale(scale);
+    const p: N = (this.pass = pass(scene, camera)); // Glass and steam add colour only: the shading and the motion blur go by what stands behind them (see `World.clear`).
+    const over = new (THREE as N).BlendMode(THREE.NormalBlending); p.setMRT(mrt({ output, normal: vec4(packNormalToRGB(normalView), 1), velocity: vec4(velocity, 0, 1) }).setBlendMode('normal', over).setBlendMode('velocity', over)); p.setResolutionScale(scale);
     p.getTexture('normal').type = THREE.UnsignedByteType;
     const color: N = p.getTextureNode('output'), depth: N = p.getTextureNode('depth'), move: N = p.getTextureNode('velocity');
     let out: N = color;

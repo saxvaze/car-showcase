@@ -9,8 +9,6 @@ const { Fn, attribute, cameraPosition, cameraWorldMatrix, float, fract, int, max
 
 /** Glow and steam must not write themselves into the pictures of normals and movement: they are air. */
 function untouched(m: N) { m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); return m; }
-/** How the extra pictures are blended is decided by the pass and not by the material, and it does not blend them unless told to. Solid things have alpha 1 there and do not notice. */
-export function airy(mesh: THREE.Mesh) { const over = new (THREE as N).BlendMode(THREE.NormalBlending); mesh.onBeforeRender = (renderer) => { const all = (renderer as N).getMRT?.(); if (all && all.getBlendMode('normal') !== over) all.setBlendMode('normal', over).setBlendMode('velocity', over); }; return mesh; }
 /** Four corners that follow the camera, for each entry one. */
 function cards(n: number, data: Record<string, { size: number; values: number[] }>, bounds: THREE.Vector3[], pad: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), corner = new Float32Array(n * 12), idx = new Uint32Array(n * 6);
@@ -35,7 +33,7 @@ export function halos(list: Halo[]): THREE.Mesh {
     const r = uvq.length(), soft = r.oneMinus().max(0), ring = soft.pow(4.2).mul(0.3).add(soft.pow(14).mul(0.8)), down = uvq.y.oneMinus().mul(0.5), wide = uvq.x.abs().div(down.mul(0.92).add(0.045)), cone = smoothstep(1, 0.0, wide).pow(1.4).mul(float(0.055).div(down.add(0.16))).mul(smoothstep(1, 0.72, down)).mul(smoothstep(4, 14, near));
     return k.greaterThan(0.5).select(cone, ring.mul(smoothstep(0.5, 3, near)));
   })();
-  const mesh = new THREE.Mesh(g, m); mesh.name = 'halos'; mesh.renderOrder = 6; return airy(mesh);
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'halos'; mesh.renderOrder = 6; return mesh;
 }
 
 /**
@@ -55,8 +53,8 @@ export class Steam {
     const inside = uvq.length().oneMinus().max(0), noise = texture(maps.wear, uvq.mul(0.085).add(vec2(s.y.mul(7.3), a.mul(-0.06).add(s.y)))), body = noise.x.mul(0.72).add(noise.w.mul(0.38)), dens = smoothstep(float(0.26).add(a.mul(0.17)), float(0.86), body.mul(0.72).add(inside.mul(0.62))).mul(smoothstep(0, 0.62, inside));
     // Each puff is a ball of its own, brighter towards the lamps.
     const from = uniformArray(this.side, 'vec3').element(who), seen = varying(vec3(from.dot(right), from.dot(above), from.dot(cameraWorldMatrix.element(2).xyz))), ball = vec3(round, round.dot(round).oneMinus().max(0).sqrt()), light = varying(mix(uniformArray(this.low, 'vec3').element(who), uniformArray(this.high, 'vec3').element(who), age));
-    m.colorNode = vec4(light.mul(seen.dot(ball).mul(0.85).add(body.sub(0.5).mul(0.5)).add(0.8).max(0.12)), 1); m.opacityNode = dens.mul(smoothstep(0, 0.07, a)).mul(a.oneMinus().pow(1.35)).mul(s.x.mul(0.5).add(0.16)).mul(smoothstep(0.0, 0.32, max(positionWorld.y.sub(base), 0))).mul(smoothstep(0.6, 2.6, cameraPosition.sub(positionWorld).length()));
-    this.mesh = airy(new THREE.Mesh(g, m)); this.mesh.name = 'steam'; this.mesh.renderOrder = 5;
+    m.colorNode = vec4(light.mul(seen.dot(ball).mul(0.85).add(body.sub(0.5).mul(0.5)).add(0.8).max(0.12)), 1); m.opacityNode = dens.mul(smoothstep(0, 0.07, a)).mul(a.oneMinus().pow(1.35)).mul(s.x.mul(0.85).add(0.28)).mul(smoothstep(0.0, 0.32, max(positionWorld.y.sub(base), 0))).mul(smoothstep(0.6, 2.6, cameraPosition.sub(positionWorld).length()));
+    this.mesh = new THREE.Mesh(g, m); this.mesh.name = 'steam'; this.mesh.renderOrder = 5;
   }
   update(f: Frame) {
     if (f.t < this.next && f.t > this.next - 1) return; this.next = f.t + 0.25; const lamps = (this.kit.lamps as unknown as { all?: (THREE.PointLight | THREE.SpotLight)[] }).all ?? [], p = new THREE.Vector3(), d = new THREE.Vector3(), aim = new THREE.Vector3();
