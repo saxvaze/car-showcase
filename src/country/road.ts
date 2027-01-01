@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { bakeNormal, bakeTexture, pcells, pfbm, type N } from '../core/bake';
+import { ramp, bakeNormal, bakeTexture, pcells, pfbm, type N } from '../core/bake';
 import { rng } from '../core/math';
 import { LAYER, type Kit, type Part } from '../core/types';
 import { at, HALF, lean, LENGTH, RIM, STONES } from './course';
 import type { Ground } from './terrain';
 // three's node types fight more than they help, so shader code is untyped on purpose.
-const { Fn, abs, attribute, cameraPosition, cameraViewMatrix, float, fract, max, mix, positionWorld, property, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } = TSL as any;
+const { Fn, abs, attribute, cameraPosition, cameraViewMatrix, float, fract, max, mix, positionWorld, property, step, texture, uv, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** Metres of road one sheet of cracks covers before it comes round again, and its width. */
 const SHEET = 64, ACROSS = 8;
@@ -34,26 +34,26 @@ export function createRoad({ renderer }: Kit, ground: Ground): Part {
 
   const out = { rough: property('float', 'rRough'), normal: property('vec3', 'rNormal') };
   const look = (ragged: boolean) => Fn(() => {
-    const sd = varying(attribute('road', 'vec2')), s = sd.x.toVar(), d = sd.y.toVar(), e = abs(d).toVar(), p = positionWorld, eye = p.sub(cameraPosition).length().toVar(), n = varying(attribute('normal', 'vec3')).normalize().toVar(), near = smoothstep(60, 8, eye).toVar(), hand = smoothstep(16, 3, eye).toVar();
+    const sd = varying(attribute('road', 'vec2')), s = sd.x.toVar(), d = sd.y.toVar(), e = abs(d).toVar(), p = positionWorld, eye = p.sub(cameraPosition).length().toVar(), n = varying(attribute('normal', 'vec3')).normalize().toVar(), near = ramp(60, 8, eye).toVar(), hand = ramp(16, 3, eye).toVar();
     const big = texture(patch, vec2(s, d).div(vec2(97, 61))).toVar(), mid = texture(patch, vec2(s, d).div(13.7)).toVar(), fine = texture(patch, vec2(s, d).div(3.1)).toVar(), a = texture(skin, vec2(s, d).div(1.28)).toVar(), b = texture(skin, vec2(d, s).div(0.83)).toVar();
     // Asphalt: grey stones in darker tar. Wheels have polished two tracks in each lane, oil has darkened the middle between them.
-    const stone = a.x.mul(a.y.mul(0.75).add(0.4)).mul(0.6).add(b.x.mul(b.y).mul(0.4)), lane = abs(e.sub(HALF / 2)), track = smoothstep(0.42, 0.06, abs(lane.sub(0.76)).sub(mid.y.sub(0.5).mul(0.24))).toVar(), oil = smoothstep(0.5, 0.0, lane).mul(smoothstep(0.35, 0.7, big.y));
+    const stone = a.x.mul(a.y.mul(0.75).add(0.4)).mul(0.6).add(b.x.mul(b.y).mul(0.4)), lane = abs(e.sub(HALF / 2)), track = ramp(0.42, 0.06, abs(lane.sub(0.76)).sub(mid.y.sub(0.5).mul(0.24))).toVar(), oil = ramp(0.5, 0.0, lane).mul(ramp(0.35, 0.7, big.y));
     const tone = mix(float(0.088), float(0.062).add(stone.mul(0.118)), near.mul(0.75).add(0.25)).mul(big.x.mul(0.42).add(0.8)).mul(mid.y.mul(0.3).add(0.85)).mul(fine.z.mul(0.24).add(0.88)).toVar(); tone.mulAssign(track.mul(0.2).add(1)); tone.mulAssign(oil.mul(0.17).oneMinus());
     const color = vec3(tone).mul(mix(vec3(1.0, 0.985, 0.955), vec3(0.955, 0.985, 1.03), mid.x)).toVar(), rough = float(0.96).sub(track.mul(0.04)).toVar(), flat = float(1).toVar();
     // Cracks. Every second sheet is turned round and some stretches have hardly any, so that one does not meet the same crack again.
-    const sheet = s.div(SHEET), turned = sheet.floor().mod(2), crack = texture(cracks, vec2(mix(sheet, sheet.negate(), turned), mix(d.add(ACROSS / 2).div(ACROSS), float(ACROSS / 2).sub(d).div(ACROSS), turned))).toVar(), some = smoothstep(0.3, 0.55, big.z.add(mid.z.sub(0.5).mul(0.2)));
-    const tar = smoothstep(0.3, 0.7, crack.x).mul(0.92).toVar(), hair = crack.y.mul(some).mul(smoothstep(34, 6, eye)).toVar(), mend = smoothstep(0.2, 0.45, crack.z).mul(some).toVar();
+    const sheet = s.div(SHEET), turned = sheet.floor().mod(2), crack = texture(cracks, vec2(mix(sheet, sheet.negate(), turned), mix(d.add(ACROSS / 2).div(ACROSS), float(ACROSS / 2).sub(d).div(ACROSS), turned))).toVar(), some = ramp(0.3, 0.55, big.z.add(mid.z.sub(0.5).mul(0.2)));
+    const tar = ramp(0.3, 0.7, crack.x).mul(0.92).toVar(), hair = crack.y.mul(some).mul(ramp(34, 6, eye)).toVar(), mend = ramp(0.2, 0.45, crack.z).mul(some).toVar();
     color.mulAssign(mend.mul(0.24).oneMinus()); color.assign(mix(color, vec3(0.021, 0.021, 0.023), tar)); rough.assign(mix(rough, float(0.9), tar)); flat.mulAssign(tar.mul(0.85).oneMinus()); color.mulAssign(hair.mul(0.72).oneMinus());
     // Paint: rolled on the stones, so it is thin where they stand out and gone where tyres cut the bend.
-    const worn = smoothstep(0.32, 0.5, fine.y.mul(0.5).add(mid.z.mul(0.35)).add(a.x.mul(0.2).mul(near)).add(big.y.mul(0.14))).mul(tar.mul(0.55).oneMinus()).toVar(), soft = eye.mul(0.0007).add(0.006).toVar();
-    const edge = smoothstep(soft.add(PAINT), float(PAINT).sub(soft), abs(e.sub(HALF))), along = s.mod(DASH + GAP_), dash = smoothstep(soft.add(PAINT), float(PAINT).sub(soft), e).mul(smoothstep(0, 0.05, along)).mul(smoothstep(DASH, DASH - 0.05, along)), paint = max(edge, dash).mul(worn.mul(0.9).add(0.06)).toVar();
+    const worn = ramp(0.32, 0.5, fine.y.mul(0.5).add(mid.z.mul(0.35)).add(a.x.mul(0.2).mul(near)).add(big.y.mul(0.14))).mul(tar.mul(0.55).oneMinus()).toVar(), soft = eye.mul(0.0007).add(0.006).toVar();
+    const edge = ramp(soft.add(PAINT), float(PAINT).sub(soft), abs(e.sub(HALF))), along = s.mod(DASH + GAP_), dash = ramp(soft.add(PAINT), float(PAINT).sub(soft), e).mul(ramp(0, 0.05, along)).mul(ramp(DASH, DASH - 0.05, along)), paint = max(edge, dash).mul(worn.mul(0.9).add(0.06)).toVar();
     color.assign(mix(color, vec3(0.71, 0.7, 0.665).mul(a.x.mul(0.22).mul(near).add(0.86)).mul(big.z.mul(0.2).add(0.86)), paint)); rough.assign(mix(rough, float(0.86), paint)); flat.mulAssign(paint.mul(0.45).oneMinus());
     // The asphalt breaks off unevenly; beyond it lie the white chippings, and single ones have been thrown onto the road.
-    const q = vec2(s, d), g1 = texture(gravel, q.div(0.92)).toVar(), g2 = texture(gravel, q.yx.div(1.47)).toVar(), rim = float(HALF + RIM).add(mid.x.sub(0.5).mul(0.17)).add(fine.x.sub(0.5).mul(0.12)).toVar(), on = smoothstep(rim.sub(0.015), rim.add(0.02), e).max(step(0.92, g1.y).mul(step(0.45, g1.x)).mul(smoothstep(rim.sub(0.34), rim, e)).mul(hand)).toVar();
-    const pale = mix(vec3(0.36, 0.345, 0.315), vec3(0.78, 0.765, 0.73), g1.y.mul(0.7).add(g2.y.mul(0.3))).mul(g1.x.mul(0.62).add(0.46)).mul(fine.y.mul(0.36).add(0.8)), dust = smoothstep(rim.sub(0.42), rim, e).mul(0.3).mul(fine.z); color.assign(mix(color, vec3(0.3, 0.285, 0.255), dust)); color.assign(mix(color, pale, on)); rough.assign(mix(rough, float(0.93), on));
+    const q = vec2(s, d), g1 = texture(gravel, q.div(0.92)).toVar(), g2 = texture(gravel, q.yx.div(1.47)).toVar(), rim = float(HALF + RIM).add(mid.x.sub(0.5).mul(0.17)).add(fine.x.sub(0.5).mul(0.12)).toVar(), on = ramp(rim.sub(0.015), rim.add(0.02), e).max(step(0.92, g1.y).mul(step(0.45, g1.x)).mul(ramp(rim.sub(0.34), rim, e)).mul(hand)).toVar();
+    const pale = mix(vec3(0.36, 0.345, 0.315), vec3(0.78, 0.765, 0.73), g1.y.mul(0.7).add(g2.y.mul(0.3))).mul(g1.x.mul(0.62).add(0.46)).mul(fine.y.mul(0.36).add(0.8)), dust = ramp(rim.sub(0.42), rim, e).mul(0.3).mul(fine.z); color.assign(mix(color, vec3(0.3, 0.285, 0.255), dust)); color.assign(mix(color, pale, on)); rough.assign(mix(rough, float(0.93), on));
     const t1 = texture(bump, q.div(1.28)).xy.sub(0.5).mul(2).mul(hand).mul(flat).mul(0.55), t2 = texture(gravelBump, q.div(0.92)).xy.sub(0.5).mul(2).mul(near), t = mix(t1, t2, on).toVar(), ahead = varying(attribute('ahead', 'vec3')), right = ahead.cross(n); out.rough.assign(rough); out.normal.assign(n.add(ahead.mul(t.x)).add(right.mul(t.y)).normalize());
     // The last stones lie singly in the grass.
-    if (ragged) return vec4(color, smoothstep(0.0, 0.09, float(HALF + RIM + STONES).sub(e).add(fine.x.sub(0.55).mul(0.2)).add(g1.x.sub(0.62).mul(0.34)).add(g1.y.sub(0.5).mul(0.12)))); return vec4(color, 1);
+    if (ragged) return vec4(color, ramp(0.0, 0.09, float(HALF + RIM + STONES).sub(e).add(fine.x.sub(0.55).mul(0.2)).add(g1.x.sub(0.62).mul(0.34)).add(g1.y.sub(0.5).mul(0.12)))); return vec4(color, 1);
   })();
   const make = (ragged: boolean) => { const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }) as N; m.colorNode = look(ragged); m.roughnessNode = out.rough; m.normalNode = cameraViewMatrix.mul(vec4(out.normal, 0)).xyz.normalize(); m.envMapIntensity = 0; if (ragged) m.alphaTest = 0.5; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; return m as THREE.Material; }, solid = make(false), loose = make(true);
 

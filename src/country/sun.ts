@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import type { N } from '../core/bake';
+import { ramp, type N } from '../core/bake';
 import { LAYER, type Frame, type Quality } from '../core/types';
 // three's node types fight more than they help, so shader code is untyped on purpose.
-const { Fn, If, float, mix, positionWorld, shadow, shadowPositionWorld, smoothstep, uniform, vec4 } = TSL as any;
+const { Fn, If, float, mix, positionWorld, shadow, shadowPositionWorld, uniform, vec4 } = TSL as any;
 
 /** Half the width of each ring in metres, and how many frames may pass until it is drawn again. The car and the grass beside it are in the first. */
 const RINGS = [{ half: 15, every: 1, deep: 160 }, { half: 62, every: 2, deep: 420 }, { half: 260, every: 24, deep: 1100 }];
@@ -40,9 +40,9 @@ class RingShadow extends Base {
   setup(builder: N) {
     return Fn(() => {
       this.setupShadowPosition(builder); const p = shadowPositionWorld, lit = float(1).toVar(), edge = (r: Ring) => { const o = p.sub(r.at); return o.dot(this.right).abs().max(o.dot(this.up).abs()).div(r.half); }, [a, b, c] = this.rings, ea = edge(a).toVar(), eb = edge(b).toVar(), ec = edge(c).toVar();
-      If(ec.lessThan(0.98).and(eb.greaterThan(0.86)), () => { lit.assign(mix(c.node.x, float(1), smoothstep(0.85, 0.98, ec))); });
-      If(eb.lessThan(0.98).and(ea.greaterThan(0.84)), () => { lit.assign(mix(b.node.x, lit, smoothstep(0.87, 0.97, eb))); });
-      If(ea.lessThan(0.98), () => { lit.assign(mix(a.node.x, lit, smoothstep(0.85, 0.97, ea))); });
+      If(ec.lessThan(0.98).and(eb.greaterThan(0.86)), () => { lit.assign(mix(c.node.x, float(1), ramp(0.85, 0.98, ec))); });
+      If(eb.lessThan(0.98).and(ea.greaterThan(0.84)), () => { lit.assign(mix(b.node.x, lit, ramp(0.87, 0.97, eb))); });
+      If(ea.lessThan(0.98), () => { lit.assign(mix(a.node.x, lit, ramp(0.85, 0.97, ea))); });
       return vec4(lit.mul(this.far(positionWorld)));
     })();
   }

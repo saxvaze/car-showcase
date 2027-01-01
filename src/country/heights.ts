@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { pnoise, type N } from '../core/bake';
+import { ramp, pnoise, type N } from '../core/bake';
 import { clamp, lerp, smooth } from '../core/math';
+import { carveRiver, plot, riverAt, SITES } from './sites';
 import { at, COUNT, LAKE, lean, LINE, nearest, share } from './course';
 // three's node types fight more than they help, so shader code is untyped on purpose.
-const { Fn, abs, cos, dot, exp, float, floor, fract, ivec2, max, screenCoordinate, sin, smoothstep, textureLoad, vec2, vec4 } = TSL as any;
+const { Fn, abs, cos, dot, exp, float, floor, fract, ivec2, max, screenCoordinate, sin, textureLoad, vec2, vec4 } = TSL as any;
 
 /** The whole land: a square this wide, its north-west corner, and how fine the map of its heights is. Metres. */
 export const SIZE = 8192, WEST = -4528, NORTH = -3696, CELLS = 2048, CELL = SIZE / CELLS;
@@ -15,7 +16,7 @@ const COARSE = 256, WIDE = SIZE / COARSE;
 /** Mountains: east, south, height, reach. Snowy ones in the north and west, rounded brown ones in the east, green ones in the south. */
 const PEAKS: readonly (readonly [number, number, number, number])[] = [
   [-470, -2020, 830, 900], [330, -2420, 900, 1050], [1050, -2150, 700, 950], [1750, -2600, 960, 1150], [-1300, -2250, 930, 1100], [-2250, -2050, 900, 1100], [2650, -2300, 860, 1150], [620, -1500, 330, 620], [-900, -3200, 980, 1200], [700, -3300, 1000, 1200],
-  [-2420, -950, 800, 950], [-2950, 100, 960, 1200], [-2450, 850, 760, 900], [-3500, -1500, 960, 1200], [-3500, 1400, 900, 1200], [-1830, 1420, 740, 820], [-2400, 2150, 860, 1150], [-1230, 2150, 560, 850],
+  [-2420, -950, 800, 950], [-2950, 100, 960, 1200], [-2450, 850, 760, 900], [-3500, -1500, 960, 1200], [-3500, 1400, 900, 1200], [-2040, 1620, 640, 800], [-2400, 2150, 860, 1150], [-1230, 2150, 560, 850],
   [-480, -140, 170, 430], [-800, 120, 215, 400], [30, 250, 80, 330],
   [1420, 330, 300, 680], [1480, -520, 380, 760], [1650, 1180, 330, 720], [2350, -150, 560, 950], [2500, 850, 500, 950], [1120, -1250, 340, 640], [3250, -1000, 760, 1200], [3300, 300, 640, 1100],
   [-260, 2480, 430, 850], [620, 2560, 480, 900], [1350, 2150, 380, 780], [1950, 2700, 560, 1000], [-1000, 3150, 640, 1000], [320, 3500, 640, 1100], [2950, 1900, 580, 1100], [2900, 3100, 660, 1200], [-2100, 3350, 820, 1200], [-3300, 2700, 900, 1200], [1300, 3700, 620, 1100],
@@ -64,6 +65,8 @@ export class Land {
   readonly wide: Float32Array; readonly near = new Float32Array(NEAR.w * NEAR.h);
   /** Metres from each point of the near map to the road; 200 and more is simply far. */
   readonly off = new Float32Array(NEAR.w * NEAR.h).fill(200);
+  /** Metres to the nearest thing where nothing grows: road, river, plot. */
+  readonly free = new Float32Array(NEAR.w * NEAR.h);
   private constructor(wide: Float32Array) { this.wide = wide; }
 
   static async make(renderer: THREE.WebGPURenderer): Promise<Land> {
@@ -76,7 +79,7 @@ export class Land {
     const shape = Fn(() => {
       const p = here().toVar(), g = soft(p).toVar(), q = p.add(vec2(noise(p, 620), noise(p.add(9000), 620)).mul(230)).add(vec2(noise(p.add(3000), 210), noise(p.add(5000), 210)).mul(44)).toVar(), m = float(0).toVar();
       // Cones that melt into each other; what is left of them between the gullies are ridges.
-      for (const [x, z, h, r] of PEAKS) { const d = q.sub(vec2(x, z)).length().div(r).oneMinus().max(0), c = d.pow(1.1).mul(h * 0.94); m.assign(max(m, c).add(exp(abs(m.sub(c)).mul(-0.022)).mul(11).mul(smoothstep(0, 60, m.min(c))))); }
+      for (const [x, z, h, r] of PEAKS) { const d = q.sub(vec2(x, z)).length().div(r).oneMinus().max(0), c = d.pow(1.1).mul(h * 0.94); m.assign(max(m, c).add(exp(abs(m.sub(c)).mul(-0.022)).mul(11).mul(ramp(0, 60, m.min(c))))); }
       const ridge = abs(noise(q.add(260), 880)).oneMinus().pow(2).mul(0.34).add(abs(noise(q, 430)).oneMinus().pow(2).mul(0.26)).add(abs(noise(q.add(700), 190)).oneMinus().pow(2).mul(0.11)).add(0.5); m.assign(m.mul(ridge).mul(g.z));
       const hills = noise(p, 420).mul(0.62).add(noise(p.add(1500), 170).mul(0.3)).add(noise(p.add(400), 74).mul(0.13)).add(0.18).mul(g.y);
       return vec4(g.x.add(hills).add(m), m, g.w, 1);
@@ -85,8 +88,8 @@ export class Land {
     const rough = target(THREE.FloatType), done = target(THREE.FloatType); draw(shape(), rough); await new Promise((r) => setTimeout(r));
     const cut = Fn(() => {
       const c = ivec2(screenCoordinate), at = (x: number, y: number) => textureLoad(rough.texture, c.add(ivec2(x, y)).clamp(ivec2(0), ivec2(CELLS - 1))), o = at(0, 0).toVar(), p = here().toVar(), h = o.x.toVar(), m = o.y.toVar();
-      const slope = vec2(at(3, 0).x.sub(at(-3, 0).x), at(0, 3).x.sub(at(0, -3).x)).div(6 * CELL).toVar(), wild = smoothstep(8, 150, m).toVar(), mask = smoothstep(0.05, 0.42, slope.length()).mul(wild).toVar(), strength = m.mul(0.105).min(74).toVar();
-      for (const [scale, k] of [[430, 1], [205, 0.52], [98, 0.27], [47, 0.15], [23, 0.085]]) { const g = gullies(p, slope, float(scale)).toVar(), a = strength.mul(k).mul(smoothstep(2.1, 0.75, slope.length()).mul(0.72).add(0.28)); h.addAssign(g.x.mul(a).mul(mask)); slope.addAssign(g.y.negate().mul(g.zw).mul(a).mul(0.62).mul(mask)); mask.mulAssign(smoothstep(0, 0.55, abs(g.y)).mul(0.5).add(0.5)); }
+      const slope = vec2(at(3, 0).x.sub(at(-3, 0).x), at(0, 3).x.sub(at(0, -3).x)).div(6 * CELL).toVar(), wild = ramp(8, 150, m).toVar(), mask = ramp(0.05, 0.42, slope.length()).mul(wild).toVar(), strength = m.mul(0.105).min(74).toVar();
+      for (const [scale, k] of [[430, 1], [205, 0.52], [98, 0.19], [47, 0.085], [23, 0.045]]) { const g = gullies(p, slope, float(scale)).toVar(), a = strength.mul(k).mul(ramp(1.7, 0.6, slope.length()).mul(0.72).add(0.28)); h.addAssign(g.x.mul(a).mul(mask)); slope.addAssign(g.y.negate().mul(g.zw).mul(a).mul(0.62).mul(mask)); mask.mulAssign(ramp(0, 0.55, abs(g.y)).mul(0.5).add(0.5)); }
       return vec4(h, m, o.z, 1);
     });
     draw(cut(), done); const px = (await renderer.readRenderTargetPixelsAsync(done, 0, 0, CELLS, CELLS)) as Float32Array; rough.dispose(); done.dispose(); plan.dispose();
@@ -106,19 +109,35 @@ export class Land {
     const { w, h, cell, x: X, z: Z } = NEAR, { near, off } = this, sum = new Float32Array(w * h), all = new Float32Array(w * h), R = 84, r = Math.ceil(R / cell);
     // Every piece of road pulls the ground near it to its own height, the closer the harder. Between two legs of a hairpin that gives an even slope.
     for (let i = 0; i < COUNT; i += 3) { const x = LINE.x[i], z = LINE.z[i], y = LINE.y[i], ci = Math.round((x - X) / cell), cj = Math.round((z - Z) / cell); for (let j = Math.max(0, cj - r); j <= Math.min(h - 1, cj + r); j++) for (let k = Math.max(0, ci - r); k <= Math.min(w - 1, ci + r); k++) { const dx = X + k * cell - x, dz = Z + j * cell - z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; const o = j * w + k, q = 1 / (d2 + 2), t = q * q; sum[o] += t * y; all[o] += t; const d = Math.sqrt(d2); if (d < off[o]) off[o] = d; } }
-    const place = { s: 0, d: 0, off: 0 }, spot = at(0);
+    const place = { s: 0, d: 0, off: 0 }, spot = at(0), water = { off: 0, y: 0, i: 0 }, pads = SITES.map((s) => ({ ...s, y: 0 }));
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const o = j * w + i, x = X + i * cell, z = Z + j * cell, a = off[o], shore = lakeAt(x, z); let y = this.smoothAt(x, z), flat = 0;
-      if (shore < 1.16) y = Math.min(y, lerp(-14, 1.6, smooth(0.5, 1.16, shore)));
+      if (shore < 1.9) y = Math.min(y, lerp(-14, 1.2, smooth(0.5, 1.06, shore)) + Math.max(0, shore - 1.03) * 90 + Math.max(0, shore - 1.03) ** 2 * 1300);
       if (a < 199) {
         let road = sum[o] / all[o]; if (a < 15) { nearest(x, z, place); at(place.s, spot); const exact = spot.y + clamp(place.d, -7, 7) * lean(spot.k); off[o] = place.off; road = lerp(exact, road, smooth(8, 15, a)); road -= 0.05 + 0.2 * smooth(4.6, 7.5, place.off) * (1 - smooth(7.5, 11, place.off)); }
-        const wide = clamp(Math.abs(y - road) * 2.3, 9, 74); flat = 1 - smooth(5.6, 5.6 + wide, off[o]); y = lerp(y, road, flat); if (shore < 1.16) y = Math.min(y, lerp(-6, 5, smooth(0.94, 1.16, shore)) + 9 * flat);
+        const wide = clamp(Math.abs(y - road) * 2.3, 9, 74); flat = 1 - smooth(5.6, 5.6 + wide, off[o]); y = lerp(y, road, flat); if (shore < 1.3) y = Math.min(y, lerp(-6, 5, smooth(0.94, 1.12, shore)) + Math.max(0, shore - 1.1) * 90 + 9 * flat);
       }
       const free = smooth(5, 13, off[o]); near[o] = y + free * (0.36 * wave(x / 19, z / 19) + 0.13 * wave(x / 7.3 + 40, z / 7.3) + 0.05 * wave(x / 3.1, z / 3.1 + 70));
     }
+    // Level plots for the buildings, each at the height its ground has in the middle, tied to the road when that is close.
+    for (const p of pads) { let sum2 = 0; for (let k = 0; k < 16; k++) sum2 += this.y(p.x + Math.cos(k * 0.3927) * p.r * 0.5, p.z + Math.sin(k * 0.3927) * p.r * 0.5); p.y = p.id === 'station' ? at(p.s).y - 0.12 : sum2 / 16; const R2 = p.r * 2.1, a0 = Math.max(0, Math.floor((p.x - R2 - X) / cell)), a1 = Math.min(w - 1, Math.ceil((p.x + R2 - X) / cell)), b0 = Math.max(0, Math.floor((p.z - R2 - Z) / cell)), b1 = Math.min(h - 1, Math.ceil((p.z + R2 - Z) / cell)); for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) { const o = j * w + i, d = Math.hypot(X + i * cell - p.x, Z + j * cell - p.z); near[o] = lerp(near[o], p.y + 0.06 * wave(i * 0.31, j * 0.31), smooth(p.r * 2, p.r * 0.86, d) * smooth(5, 9, off[o])); } }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = j * w + i, x = X + i * cell, z = Z + j * cell; riverAt(x, z, water); if (water.off < 46) near[o] = carveRiver(x, z, near[o], water); this.free[o] = Math.min(off[o], water.off - 1, 200); }
     // The wide map learns what the fine one knows, so that light and far ground agree with it.
     const { wide } = this; for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) { const x = WEST + (i + 0.5) * CELL, z = NORTH + (j + 0.5) * CELL, k = (x - X) / cell, q = (z - Z) / cell; if (k >= 0 && q >= 0 && k < w - 1 && q < h - 1) { const a = Math.floor(k), b = Math.floor(q), o = b * w + a; wide[j * CELLS + i] = (near[o] + near[o + 1] + near[o + w] + near[o + w + 1]) / 4; } }
   }
+
+  private soft: Float32Array[] = [];
+  /** Height for a coarse net: the mean of the land round the place. Sharp ridges would otherwise turn into a row of teeth. */
+  mean(x: number, z: number, cell: number): number {
+    const l = Math.min(4, Math.round(Math.log2(cell / CELL)) + 1); if (l < 1) return this.y(x, z);
+    for (let k = this.soft.length; k < l; k++) { const n = CELLS >> (k + 1), from = k ? this.soft[k - 1] : this.wide, w = n * 2, to = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * 2 * w + i * 2; to[j * n + i] = (from[o] + from[o + 1] + from[o + w] + from[o + w + 1]) / 4; } this.soft.push(to); }
+    const n = CELLS >> l, c = SIZE / n, u = clamp((x - WEST) / c - 0.5, 0, n - 1.001), v = clamp((z - NORTH) / c - 0.5, 0, n - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, m = this.soft[l - 1], o = j * n + i; return lerp(lerp(m[o], m[o + 1], a), lerp(m[o + n], m[o + n + 1], a), b);
+  }
+  private sheet: THREE.DataTexture | null = null;
+  /** The near map for the graphics card: height and metres to the road. */
+  get texture(): THREE.DataTexture { if (this.sheet) return this.sheet; const d = new Float32Array(NEAR.w * NEAR.h * 2); for (let i = 0; i < this.near.length; i++) { d[i * 2] = this.near[i]; d[i * 2 + 1] = this.free[i]; } const t = (this.sheet = new THREE.DataTexture(d as never, NEAR.w, NEAR.h, THREE.RGFormat, THREE.FloatType)); t.needsUpdate = true; return t; }
+  /** In a shader: height (x), metres to the road (y) and slope (z, w) at a place, along the same triangles as `y`. */
+  get read(): N { const t = this.texture; return Fn(([p]: N) => { const q = p.sub(vec2(NEAR.x, NEAR.z)).div(NEAR.cell).clamp(vec2(0), vec2(NEAR.w - 1.01, NEAR.h - 1.01)).toVar(), i = ivec2(floor(q)).toVar(), f = fract(q).toVar(), low = f.x.add(f.y).lessThan(1).toVar(), b = textureLoad(t, i.add(ivec2(1, 0))).xy.toVar(), c = textureLoad(t, i.add(ivec2(0, 1))).xy.toVar(), o = textureLoad(t, low.select(i, i.add(ivec2(1, 1)))).xy.toVar(), u = low.select(b.sub(o), o.sub(c)).toVar(), v = low.select(c.sub(o), o.sub(b)).toVar(), at = low.select(o.add(u.mul(f.x)).add(v.mul(f.y)), o.sub(u.mul(f.x.oneMinus())).sub(v.mul(f.y.oneMinus()))); return vec4(at, u.x.div(NEAR.cell), v.x.div(NEAR.cell)); }); }
 
   /** On the near map at all. */
   static close(x: number, z: number) { const u = (x - NEAR.x) / NEAR.cell, v = (z - NEAR.z) / NEAR.cell; return u >= 0 && v >= 0 && u < NEAR.w - 1 && v < NEAR.h - 1; }
@@ -130,6 +149,8 @@ export class Land {
   }
   /** Metres to the road, 200 when far. */
   away(x: number, z: number): number { const i = Math.round((x - NEAR.x) / NEAR.cell), j = Math.round((z - NEAR.z) / NEAR.cell); return i >= 0 && j >= 0 && i < NEAR.w && j < NEAR.h ? this.off[j * NEAR.w + i] : 200; }
+  /** May something big grow here? */
+  open(x: number, z: number, room: number): boolean { const i = Math.round((x - NEAR.x) / NEAR.cell), j = Math.round((z - NEAR.z) / NEAR.cell); return i >= 0 && j >= 0 && i < NEAR.w && j < NEAR.h ? this.free[j * NEAR.w + i] > room && plot(x, z) > room * 0.4 : true; }
   /** How steep: metres up per metre, the largest way. */
   steep(x: number, z: number, e = 2): number { return Math.hypot(this.y(x + e, z) - this.y(x - e, z), this.y(x, z + e) - this.y(x, z - e)) / (2 * e); }
 }

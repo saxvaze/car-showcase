@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import type { N } from './bake';
+import { ramp, type N } from './bake';
 import { cloudNoise } from './sky';
 import { LAYER } from './types';
 // three's node types fight more than they help, so shader code is untyped on purpose.
-const { Break, Fn, If, Loop, cameraPosition, cos, exp, float, fog, int, interleavedGradientNoise, mix, positionLocal, positionWorld, screenCoordinate, sin, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4 } = TSL as any;
+const { Break, Fn, If, Loop, cameraPosition, cos, exp, float, fog, int, interleavedGradientNoise, mix, positionLocal, positionWorld, screenCoordinate, sin, texture, texture3D, uniform, uv, vec2, vec3, vec4 } = TSL as any;
 
 export interface DayLook {
   /** Towards the sun. The disc, the light, the shadows and the clouds all go by this one. */ sun: THREE.Vector3; sunColor: THREE.ColorRepresentation;
@@ -39,7 +39,7 @@ export class DaySky {
       const h = p.y.sub(LOW).div(HIGH - LOW).toVar(), flat = vec3(p.x, 0, p.z);
       const where = texture3D(noise, flat.mul(1 / 21000).add(0.37), 0 as N).r.mul(0.62).add(texture3D(noise, flat.mul(1 / 7600).add(0.11), 0 as N).r.mul(0.38)).toVar();
       // Heaps: a level underside, and the thicker the cloud the higher it towers.
-      const heap = smoothstep(float(0.66).sub(look.cover * 0.36), float(0.86).sub(look.cover * 0.3), where).toVar(), shape = smoothstep(0, 0.05, h).mul(smoothstep(heap.mul(0.95).add(0.06), heap.mul(0.3), h)).toVar();
+      const heap = ramp(float(0.66).sub(look.cover * 0.36), float(0.86).sub(look.cover * 0.3), where).toVar(), shape = ramp(0, 0.05, h).mul(ramp(heap.mul(0.95).add(0.06), heap.mul(0.3), h)).toVar();
       const big = texture3D(noise, p.mul(1 / 2700), 0 as N).r, mid = texture3D(noise, p.mul(1 / 880).add(0.3), 0 as N).r, small = texture3D(noise, p.mul(1 / 520), 0 as N).g;
       return shape.mul(heap.mul(0.62).add(0.4)).sub(float(0.72).sub(big.mul(0.55).add(mid.mul(0.45))).mul(1.15)).sub(small.oneMinus().mul(0.13).mul(fine)).mul(4.2).clamp(0, 1);
     });
@@ -60,14 +60,14 @@ export class DaySky {
         t.addAssign(step);
       });
       // Clouds far away are seen through a lot of air.
-      const cover = through.oneMinus().toVar(), far = seen.div(cover.max(1e-3)), veil = exp(far.div(-42000)).oneMinus(), fade = smoothstep(0.012, 0.075, d.y);
+      const cover = through.oneMinus().toVar(), far = seen.div(cover.max(1e-3)), veil = exp(far.div(-42000)).oneMinus(), fade = ramp(0.012, 0.075, d.y);
       return vec4(mix(light, this.clear(d).mul(cover), veil).mul(fade), mix(float(1), through, fade));
     });
     const m = new THREE.NodeMaterial(); m.fragmentNode = march(); m.depthTest = m.depthWrite = false; this.quad = new THREE.QuadMesh(m);
 
     this.full = (d: N) => Fn(() => { const at = vec2(d.x.atan(d.z).div(Math.PI * 2).add(this.drift).fract(), d.y.sub(0.004).div(0.995).max(0).pow(1 / 1.9).clamp(0.002, 0.998)), cloud = texture(this.rt.texture, at).level(0).toVar(); return this.clear(d).mul(cloud.a).add(cloud.rgb); })();
     const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-    dome.colorNode = Fn(() => { const d = positionLocal.normalize().toVar(), md = d.dot(sun); return this.full(d).add(sunC.mul(smoothstep(0.99994, 0.99997, md)).mul(30)); })();
+    dome.colorNode = Fn(() => { const d = positionLocal.normalize().toVar(), md = d.dot(sun); return this.full(d).add(sunC.mul(ramp(0.99994, 0.99997, md)).mul(30)); })();
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(5000, 64, 40), dome); this.mesh.frustumCulled = false; this.mesh.renderOrder = -10; this.mesh.layers.enable(LAYER.PROBE); this.mesh.name = 'sky'; scene.add(this.mesh); scene.background = new THREE.Color(look.horizon);
 
     // Far things turn blue: the air in front of them scatters the sky's light, more towards the sun, and less high up.

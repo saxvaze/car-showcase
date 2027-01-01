@@ -23,5 +23,5 @@ export interface Outdoors { world: World; land: Land; maps: Maps; sun: Sun; sky:
 export async function createOutdoors(engine: Engine, tell: (what: string) => void = () => {}): Promise<Outdoors> {
   let sky!: DaySky; const world = new World(engine, { look: structuredClone(DAY), heroes: 0, sky: (r, scene) => (sky = new DaySky(r, scene, SKY)) }); world.camera.near = 0.25; world.camera.far = 9000; world.camera.updateProjectionMatrix();
   tell('clouds'); await sky.paint(); tell('land'); const land = await Land.make(engine.renderer); tell('light'); const maps = lightMaps(engine.renderer, land, SUN), mask = (p: N) => texture(maps.light, onMap(p)).level(0).z;
-  const sun = new Sun(world.scene, SUN, engine.quality, { color: '#fff0dc', power: 5.2, sky: '#8fb6ee', ground: '#8a7a55', soft: 1.05 }, mask); world.probe.gain.value = 1.15; (world.probe.half.value as THREE.Vector3).set(400, 300, 400); return { world, land, maps, sun, sky };
+  const sun = new Sun(world.scene, SUN, engine.quality, { color: '#fff0dc', power: 5.2, sky: '#8fb6ee', ground: '#8a7a55', soft: 1.75 }, mask); world.probe.gain.value = 1.15; (world.probe.half.value as THREE.Vector3).set(400, 300, 400); return { world, land, maps, sun, sky };
 }

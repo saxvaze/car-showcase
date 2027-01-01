@@ -61,3 +61,6 @@ export const pcells = Fn(([at, freq]: N) => {
   });
   return vec2(near, next);
 });
+
+/** Like `smoothstep`, but its ends may also lie the other way round, which the built-in one does not promise on every chip. */
+export const ramp = (a: N, b: N, x: N): N => { const t = (TSL as any).float(x).sub(a).div((TSL as any).float(b).sub(a)).clamp(0, 1).toVar(); return t.mul(t).mul((TSL as any).float(3).sub(t.mul(2))); };
