@@ -8,6 +8,7 @@ import type { Land } from './heights';
 import { barn, cabin, farm, hut } from './houses';
 import { BRIDGES, MILL, type Site, SITES } from './sites';
 import { createSmoke } from './smoke';
+import { POLE, POLES } from './stand';
 import type { Ground } from './terrain';
 import { bridge, factory, mill, pole, span, station } from './works';
 // three's node types fight more than they help, so shader code is untyped on purpose.
@@ -42,7 +43,7 @@ export function createSettle(land: Land, ground: Ground, sun: THREE.Vector3): Pa
   const w = mill(), level = BRIDGES.reduce((a, c) => Math.max(a, c.level), 0), place = hold(MILL, level + 0.1); place.add(w.build.mesh(material, 'mill')); const wheel = w.wheel.mesh(material, 'mill wheel'); wheel.position.copy(w.hub); place.add(wheel);
   for (const b of BRIDGES) { const p = at(b.s), g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.set(Math.atan(p.rise), p.yaw, Math.atan(lean(p.k)), 'YXZ'); g.add(bridge(b.cross, p.y - b.level).mesh(material, 'bridge')); object.add(g); }
   // A line of poles brings power to the farm and the filling station.
-  const line = new Build(900), a = new THREE.Vector3(), e = new THREE.Vector3(); let had = false; for (let s = 470; s < 1290; s += 46) { const p = at(s), d = -13.5; a.set(p.x + Math.cos(p.yaw) * d, 0, p.z - Math.sin(p.yaw) * d); a.y = land.y(a.x, a.z); pole(line, a.x, a.y, a.z, p.yaw); if (had) span(line, e, a, p.yaw); e.copy(a); had = true; } object.add(line.mesh(material, 'poles'));
+  const line = new Build(900), a = new THREE.Vector3(), e = new THREE.Vector3(); let had = false; for (const s of POLES) { const p = at(s), d = POLE; a.set(p.x + Math.cos(p.yaw) * d, 0, p.z - Math.sin(p.yaw) * d); a.y = land.y(a.x, a.z); pole(line, a.x, a.y, a.z, p.yaw); if (had) span(line, e, a, p.yaw); e.copy(a); had = true; } object.add(line.mesh(material, 'poles'));
   object.traverse((o) => { if ((o as THREE.Mesh).isMesh && ['factory', 'mill', 'farm', 'barn', 'station'].includes(o.name)) o.layers.enable(LAYER.PROBE); });
   return { object, wheel, material, update: (f) => { wheel.rotation.z = -f.t * 0.55; } };
 }

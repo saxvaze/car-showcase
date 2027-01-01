@@ -12,7 +12,7 @@ import { wheel } from './wheel';
 const { near: NEAR, most: MOST, seen: SEEN, wet: WET, cast: CAST } = LIMIT;
 
 const HOUSES = BLOCKS.filter((b) => b.kind === 'lots').map((b) => b.inner);
-interface Unit { kind: number; x: number; z: number; yaw: number; steer: number; spin: number; px: number; pz: number; pyaw: number; psteer: number; pspin: number; moves: boolean; seed: number; paint: number[]; look: number[]; stop: number; left: number; right: number; free: number; far: number; fresh: boolean; placed: boolean; close: boolean; /** False while houses stand in between. */ seen: boolean; wantStop: boolean; wantLeft: boolean; wantRight: boolean }
+interface Unit { kind: number; x: number; z: number; yaw: number; steer: number; spin: number; px: number; pz: number; pyaw: number; psteer: number; pspin: number; moves: boolean; seed: number; paint: number[]; look: number[]; stop: number; left: number; right: number; free: number; far: number; fresh: boolean; placed: boolean; /** Parked, and hit a moment ago: one more picture until it has stopped for the motion blur too. */ pushed: boolean; close: boolean; /** False while houses stand in between. */ seen: boolean; wantStop: boolean; wantLeft: boolean; wantRight: boolean }
 
 /** Greys, black and white first, as on any real street; a few deep colours, and red only now and then and never bright. */
 const PAINTS: [string, number, number][] = [['#08090b', 0.35, 18], ['#c9cbcc', 0.12, 18], ['#666b72', 0.55, 15], ['#9a9fa5', 0.55, 15], ['#30343a', 0.55, 12], ['#0d2350', 0.5, 8], ['#0f3528', 0.45, 5], ['#46535f', 0.55, 6], ['#77705f', 0.55, 4], ['#470d10', 0.45, 3]];
@@ -60,8 +60,8 @@ export function createFleet(kit: Kit): Fleet {
   const castG = list(), castBlock = new Block(CAR, CAST, [castG]); let castCount = 0; const cast = mesh(castG, mat.low, (p) => (p === 'shadow' ? castCount : p === 'probe' ? Math.min(castCount, 12) : 0)); cast.castShadow = true; cast.layers.enable(LAYER.PROBE);
   const blobG = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobBlock = new Block(['iAt', 'iSize'], SEEN, [blobG]); let blobCount = 0; const blob = mesh(blobG, mat.blob, (p) => (p === 'eye' ? blobCount : 0)); blob.renderOrder = -1;
 
-  const cars: Unit[] = [];
-  const make = (kind: number, seed: number, moves: boolean): Unit => { const r = rng(seed ^ 0x51f3), id = KINDS[kind].id; const dark = r.chance(0.35), face = r.chance(0.45) ? 1 : 0, s = dark ? r.range(0.02, 0.05) : r.range(0.42, 0.6); return { kind, x: 0, z: 0, yaw: 0, steer: moves ? 0 : r.range(-0.12, 0.12), spin: r() * 6, px: 0, pz: 0, pyaw: 0, psteer: 0, pspin: 0, moves, seed: r(), paint: paintFor(seed, id), look: [s, s, s * 1.02, face], stop: 0, left: 0, right: 0, free: id === 'cab' && r.chance(moves ? 0.6 : 0.25) ? 1 : 0, far: 0, fresh: true, placed: false, close: false, seen: true, wantStop: false, wantLeft: false, wantRight: false }; };
+  const cars: Unit[] = []; /** Which of them is the first parked one. */ let kerb = 0;
+  const make = (kind: number, seed: number, moves: boolean): Unit => { const r = rng(seed ^ 0x51f3), id = KINDS[kind].id; const dark = r.chance(0.35), face = r.chance(0.45) ? 1 : 0, s = dark ? r.range(0.02, 0.05) : r.range(0.42, 0.6); return { kind, x: 0, z: 0, yaw: 0, steer: moves ? 0 : r.range(-0.12, 0.12), spin: r() * 6, px: 0, pz: 0, pyaw: 0, psteer: 0, pspin: 0, moves, seed: r(), paint: paintFor(seed, id), look: [s, s, s * 1.02, face], stop: 0, left: 0, right: 0, free: id === 'cab' && r.chance(moves ? 0.6 : 0.25) ? 1 : 0, far: 0, fresh: true, placed: false, pushed: false, close: false, seen: true, wantStop: false, wantLeft: false, wantRight: false }; };
 
   // Real light of the cars that move, handed to those nearest to the eye.
   const beams = Array.from({ length: 8 }, () => ({ light: kit.lamps.add({ at: [0, -40, 0], color: '#eef3ff', power: 0, reach: 30, cone: { to: [0, -40, -10], angle: 0.27, soft: 1 } }) as THREE.SpotLight, car: -1, on: 0 }));
@@ -120,13 +120,14 @@ export function createFleet(kit: Kit): Fleet {
 
   return {
     object, kinds: KINDS.map((k, i) => ({ id: k.id, ...hull[i], wheelbase: k.form.axle * 2, weight: k.weight, parks: k.parks })),
-    park(list) { for (const p of list) { const c = make(p.kind, p.seed, false); c.x = c.px = p.x; c.z = c.pz = p.z; c.yaw = c.pyaw = p.yaw; c.psteer = c.steer; c.pspin = c.spin; cars.push(c); } tick = 0; },
+    park(list) { kerb = cars.length; for (const p of list) { const c = make(p.kind, p.seed, false); c.x = c.px = p.x; c.z = c.pz = p.z; c.yaw = c.pyaw = p.yaw; c.psteer = c.steer; c.pspin = c.spin; cars.push(c); } tick = 0; },
+    move(parked, x, z, yaw) { const c = cars[kerb + parked]; hold(c); c.placed = true; c.pushed = true; c.x = x; c.z = z; c.yaw = yaw; },
     add(kind, seed) { cars.push(make(kind, seed, true)); return cars.length - 1; },
     place(car, x, z, yaw, steer, spin, lights) { const c = cars[car]; // Nobody drives more than a metre in one picture: what does has been put somewhere else, and must not leave a streak.
       if (c.fresh || Math.hypot(x - c.x, z - c.z) > 1.2 || Math.cos(yaw - c.yaw) < 0.94) { c.px = x; c.pz = z; c.pyaw = yaw; c.psteer = steer; c.pspin = spin; c.fresh = false; } else hold(c); c.placed = true; c.x = x; c.z = z; c.yaw = yaw; c.steer = steer; c.spin = spin; c.wantStop = lights.brake; c.wantLeft = lights.left; c.wantRight = lights.right; },
     update(f: Frame) {
       eye.copy(f.eye); focus.copy(f.focus); const k = clamp(f.dt * 14, 0, 1);
-      for (const c of cars) if (c.moves) { if (!c.placed) hold(c); c.placed = false; c.stop += ((c.wantStop ? 1 : 0) - c.stop) * k; c.left += ((c.wantLeft ? 1 : 0) - c.left) * k; c.right += ((c.wantRight ? 1 : 0) - c.right) * k; }
+      for (const c of cars) if (c.pushed && !c.moves) { if (!c.placed) { hold(c); c.pushed = false; } c.placed = false; } else if (c.moves) { if (!c.placed) hold(c); c.placed = false; c.stop += ((c.wantStop ? 1 : 0) - c.stop) * k; c.left += ((c.wantLeft ? 1 : 0) - c.left) * k; c.right += ((c.wantRight ? 1 : 0) - c.right) * k; }
       if (tick++ % 6 === 0) sort(); fill(); light(f.dt);
     },
   };

@@ -1,6 +1,9 @@
 import { AVENUES, BLOCKS, BOUNDS, CROSSINGS, FURNITURE, NODES, PAVE_AV, PAVE_ST, PLAZA, STREETS, kerbAt, lightsAt, type Crossing, type Node } from '../city/plan';
 import { clamp, damp, rng, smooth, turn, type Rng } from '../core/math';
 import type { Obstacle } from '../core/types';
+import { BODY, CALM, DASH, Danger, PUSH, through, type Wheels } from './flee';
+
+export { BODY };
 
 /** What people on foot do, without graphics: where they may walk, how they keep apart, when they cross, what they make of the car. */
 
@@ -8,8 +11,6 @@ import type { Obstacle } from '../core/types';
 
 /** The middle of everything people walk on is this far behind the kerb: it runs straight into the zebras. */
 export const MID = 2.6;
-/** Everybody keeps this much room for themselves, from the middle. */
-export const BODY = 0.27;
 
 /** A street corner, a place where ways meet. */
 export interface Corner { id: number; node: Node; sx: -1 | 1; sz: -1 | 1; x: number; z: number; paths: Path[] }
@@ -114,18 +115,23 @@ export interface Walker extends Mover {
   /** What they look at: the car, a point, or nothing special. */ eyes: 'car' | 'mate' | 'spot' | 'road' | null; spot: { x: number; y: number; z: number }; turn: number; joy: number;
   act: Act; /** Goes up by one whenever a new act starts. */ acts: number; actLong: number; actLeft: number;
   react: Reaction; /** Until they react. */ delay: number; watching: number; bored: number; hurry: number; back: number; gazeIn: number; shopIn: number; /** Put somewhere else this step. */ moved: boolean; out: boolean;
+  /** Getting out of the way: how fast (0 when not), and where to. */ dash: number; goX: number; goZ: number;
+  /** 0..1 through a leap, 0 on the ground. */ air: number; /** Waits this long for the car to pass; was going round one that stands until so long ago. */ pause: number; round: number;
+  /** Left their way, and is not back on it yet. */ astray: boolean; /** Goes up by one with every fright. */ frights: number;
 }
-export interface Sense { t: number; dt: number; focus: { x: number; z: number }; eye: { x: number; z: number }; car: Obstacle | null; vehicles: readonly Obstacle[] }
+export interface Sense { t: number; dt: number; focus: { x: number; z: number }; eye: { x: number; z: number }; /** The player's car, with its true speed over the ground when it is known. */ car: Wheels | null; vehicles: readonly Obstacle[] }
 
 export const FAR_IN = 78, GONE = 88, MOST_PHONES = 2;
+/** Seconds in the air, and the pace from which somebody leaps instead of stepping. */
+const LEAP = 0.42, LEAPS = 3.5;
 const ACT_LONG = { photo: [5.4, 7.2], video: [8, 10.5], point: [2.2, 3], wave: [1.8, 2.4] } as const;
 
 export class Crowd {
-  readonly all: Walker[] = []; /** Who took the last picture. */ lastShot = -1; private shotIn = 1.5; private r: Rng; private born = false; private way = { x: 0, z: -1 }; private was = { x: 0, z: 0 }; private near: Walker[] = [];
+  readonly all: Walker[] = []; /** Who took the last picture. */ lastShot = -1; private shotIn = 1.5; private r: Rng; private born = false; private way = { x: 0, z: -1 }; private was = { x: 0, z: 0 }; private near: Walker[] = []; private danger = new Danger(); /** Cars near enough to matter to anybody: the city is full of parked ones. */ private cars: Obstacle[] = [];
   /** `alike` says whether two of them would look like twins next to each other. */
   constructor(n: number, seed = 5, private alike: (a: number, b: number) => boolean = () => false) {
     const r = (this.r = rng(seed)), p = PATHS[0];
-    for (let id = 0; id < n; id++) this.all.push({ id, x: 0, z: 0, vx: 0, vz: 0, yaw: 0, spin: 0, state: 'walk', left: 0, pace: r.range(0.92, 1.3), pref: r(), keen: r(), path: p, to: p.b, next: p, mate: null, faceX: 0, faceZ: 0, eyes: null, spot: { x: 0, y: 1.5, z: 0 }, turn: 0.3, joy: 0, act: 'none', acts: 0, actLong: 0, actLeft: 0, react: 'none', delay: 0, watching: 0, bored: r.range(0, 4), hurry: 0, back: 0, gazeIn: r.range(1, 8), shopIn: r.range(8, 70), moved: true, out: false });
+    for (let id = 0; id < n; id++) this.all.push({ id, x: 0, z: 0, vx: 0, vz: 0, yaw: 0, spin: 0, state: 'walk', left: 0, pace: r.range(0.92, 1.3), pref: r(), keen: r(), path: p, to: p.b, next: p, mate: null, faceX: 0, faceZ: 0, eyes: null, spot: { x: 0, y: 1.5, z: 0 }, turn: 0.3, joy: 0, act: 'none', acts: 0, actLong: 0, actLeft: 0, react: 'none', delay: 0, watching: 0, bored: r.range(0, 4), hurry: 0, back: 0, gazeIn: r.range(1, 8), shopIn: r.range(8, 70), moved: true, out: false, dash: 0, goX: 0, goZ: 0, air: 0, pause: 0, round: 0, astray: false, frights: 0 });
   }
 
   step(q: Sense) {
@@ -134,7 +140,8 @@ export class Crowd {
     if (dt <= 0) return; const mx = q.focus.x - this.was.x, mz = q.focus.z - this.was.z, m = Math.hypot(mx, mz); this.was.x = q.focus.x; this.was.z = q.focus.z; if (m / dt > 0.8 && m < 3) { this.way.x = damp(this.way.x, mx / m, 0.5, dt); this.way.z = damp(this.way.z, mz / m, 0.5, dt); }
     // One at a time is brought back into the neighbourhood.
     for (const w of this.all) { const d = Math.hypot(w.x - q.focus.x, w.z - q.focus.z); if (d > GONE || (d > 40 && !this.seen(w, q) && this.behind(w, q) && w.bored < 0 && r.chance(dt * 1.2))) { if ((this.seen(w, q) && d < 130) || (w.mate && this.seen(w.mate, q))) continue; this.settle(w, q, false); break; } }
-    this.shotIn -= dt; for (const w of this.all) this.feel(w, q); for (const w of this.all) this.go(w, q);
+    this.shotIn -= dt; this.cars.length = 0; for (const o of q.vehicles) if (Math.abs(o.x - q.focus.x) < 115 && Math.abs(o.z - q.focus.z) < 115) this.cars.push(o);
+    this.danger.look(q.car, this.cars, dt); for (const w of this.all) { this.feel(w, q); this.mind(w, q); } for (const w of this.all) if (w.dash > 0) this.flee(w, dt); else this.go(w, q);
     this.part(q);
   }
 
@@ -154,14 +161,14 @@ export class Crowd {
     }
     if (!first && best < -30) return;
     const mate = w.mate; if (mate) { mate.mate = null; w.mate = null; mate.state = 'walk'; mate.eyes = null; mate.act = 'none'; }
-    const fwd = r.chance(0.5); Object.assign(w, { x: bx, z: bz, path: bp, to: fwd ? bp.b : bp.a, pref: clamp((on(bp, bx, bz).off - bp.lo) / (bp.hi - bp.lo), 0, 1), state: 'walk', act: 'none', actLeft: 0, eyes: null, react: 'none', watching: 0, joy: 0, hurry: 0, back: 0, moved: true, mate: null, bored: r.range(0, 2) }); w.next = this.choose(w, w.path, w.to);
+    const fwd = r.chance(0.5); Object.assign(w, { x: bx, z: bz, path: bp, to: fwd ? bp.b : bp.a, pref: clamp((on(bp, bx, bz).off - bp.lo) / (bp.hi - bp.lo), 0, 1), state: 'walk', act: 'none', actLeft: 0, eyes: null, react: 'none', watching: 0, joy: 0, hurry: 0, back: 0, dash: 0, air: 0, astray: false, moved: true, mate: null, bored: r.range(0, 2) }); w.next = this.choose(w, w.path, w.to);
     const c = w.to, l = bp.long; w.yaw = Math.atan2(-(c.x - other(bp, c).x) / l, -(c.z - other(bp, c).z) / l); w.vx = -Math.sin(w.yaw) * w.pace; w.vz = -Math.cos(w.yaw) * w.pace; w.spin = 0;
     // Now and then two stand and talk, close to the houses.
     if (bp.hi - bp.lo > 1 && r.chance(0.3) && this.all.filter((v) => v.mate).length < this.all.length * 0.2) { const m = this.all.find((v) => v !== w && !v.mate && !this.alike(v.id, w.id) && (first ? v.x > 1e5 : v.state === 'walk' && !this.seen(v, q) && Math.hypot(v.x - q.focus.x, v.z - q.focus.z) > 40)); if (m) this.pair(w, m, bp); }
   }
   private pair(a: Walker, b: Walker, p: Path) {
     const { r } = this, o = p.hi - 0.15, at = on(p, a.x, a.z), dx = (p.b.x - p.a.x) / p.long, dz = (p.b.z - p.a.z) / p.long, s = clamp(at.s, 3, p.long - 3), x = p.a.x + dx * s + p.nx * o, z = p.a.z + dz * s + p.nz * o, g = 0.49, tilt = r.range(-0.25, 0.25); let i = 0; if (this.all.some((v) => v !== a && v !== b && Math.hypot(v.x - x, v.z - z) < 1.8)) return;
-    for (const w of [a, b]) { const k = i++ ? 1 : -1; w.x = x + (dx * g - p.nx * tilt * (k > 0 ? 1 : 0)) * k; w.z = z + (dz * g - p.nz * tilt * (k > 0 ? 1 : 0)) * k; w.vx = w.vz = w.spin = 0; w.path = p; w.to = r.chance(0.5) ? p.a : p.b; w.next = this.choose(w, p, w.to); w.state = 'talk'; w.pref = 0.9; w.left = r.range(40, 120); w.mate = i === 1 ? b : a; w.moved = true; w.react = 'none'; w.act = i === 1 ? 'talk' : 'listen'; w.acts++; w.actLong = w.actLeft = r.range(3, 7); w.eyes = 'mate'; w.turn = 0.2; w.watching = 0; w.joy = 0.25; }
+    for (const w of [a, b]) { const k = i++ ? 1 : -1; w.x = x + (dx * g - p.nx * tilt * (k > 0 ? 1 : 0)) * k; w.z = z + (dz * g - p.nz * tilt * (k > 0 ? 1 : 0)) * k; w.vx = w.vz = w.spin = 0; w.path = p; w.to = r.chance(0.5) ? p.a : p.b; w.next = this.choose(w, p, w.to); w.state = 'talk'; w.pref = 0.9; w.left = r.range(40, 120); w.mate = i === 1 ? b : a; w.moved = true; w.react = 'none'; w.dash = w.air = 0; w.astray = false; w.act = i === 1 ? 'talk' : 'listen'; w.acts++; w.actLong = w.actLeft = r.range(3, 7); w.eyes = 'mate'; w.turn = 0.2; w.watching = 0; w.joy = 0.25; }
     for (const w of [a, b]) w.yaw = Math.atan2(-(w.mate!.x - w.x), -(w.mate!.z - w.z));
   }
   private choose(w: Walker, p: Path, c: Corner): Path {
@@ -178,7 +185,7 @@ export class Crowd {
     // Noticing takes a moment.
     if (car && w.react === 'none' && w.watching <= 0 && w.bored < 0 && d < 24 && Math.abs(car.speed) < 11 && aware(w.yaw, dx, dz) && !hidden(w.x, w.z, car.x, car.z)) { w.react = 'glance'; w.delay = r.range(0.15, 1.3); }
     if (w.react !== 'none' && w.watching <= 0) { w.delay -= dt; if (w.delay <= 0 && car) this.answer(w, car, d, crossing); }
-    if (w.watching > 0) { w.watching -= dt; if (w.watching <= 0 || d > 34) { w.watching = 0; w.react = 'none'; w.bored = r.range(9, 30); w.eyes = w.state === 'talk' ? 'mate' : null; w.joy = w.state === 'talk' ? 0.25 : 0; w.turn = 0.3; w.gazeIn = r.range(1, 5); if (w.act === 'point' || w.act === 'wave') w.act = 'none'; } return; }
+    if (w.watching > 0) { w.watching -= dt; if (w.watching <= 0 || d > (w.astray ? 80 : 34)) { w.watching = 0; w.react = 'none'; w.bored = r.range(9, 30); w.eyes = w.state === 'talk' ? 'mate' : null; w.joy = w.state === 'talk' ? 0.25 : 0; w.turn = 0.3; w.gazeIn = r.range(1, 5); if (w.act === 'point' || w.act === 'wave') w.act = 'none'; } return; }
     if (w.state === 'talk') { w.eyes = 'mate'; return; }
     // Other things to look at: windows and signs, whoever comes along.
     if (w.gazeIn < 0) { w.gazeIn = r.range(3, 11); if (w.state === 'walk' && !crossing && r.chance(0.45)) { const s = r.range(3, 7), k = Math.max(1, w.path.hi + 1.2); w.eyes = 'spot'; w.spot = { x: w.x - Math.sin(w.yaw) * s + w.path.nx * k, y: r.range(1, 3.6), z: w.z - Math.cos(w.yaw) * s + w.path.nz * k }; w.turn = 0.35; w.gazeIn = r.range(1.2, 2.8); } else if (w.eyes === 'spot' && w.state === 'walk') w.eyes = null; }
@@ -192,6 +199,35 @@ export class Crowd {
     if (what === 'photo' || what === 'video') { this.lastShot = w.id; this.shotIn = r.range(2.5, 6.5); }
     // The mate looks where the finger points.
     if (w.mate && w.mate.watching <= 0) { w.mate.react = 'stare'; w.mate.delay = 0.5; w.mate.eyes = 'car'; w.mate.watching = r.range(3, 6); w.mate.turn = 0.9; w.mate.joy = r.range(0.4, 1); }
+  }
+
+  // ---- out of the way ----
+
+  /** Watches out for the car: who stands where it will be gets out of there, who would walk into it waits. */
+  private mind(w: Walker, q: Sense) {
+    const { danger } = this, { car } = q; w.pause -= q.dt; w.round -= q.dt;
+    if (!danger.meets(w.x, w.z, 0, 0, w.dash > 0 ? 0.35 : 0)) {
+      if (w.dash > 0) this.calmDown(w);
+      else if (w.state === 'walk' && danger.meets(w.x, w.z, w.vx, w.vz) && danger.fast > CALM && (!w.path.zebra || danger.fast > 2 * CALM)) w.pause = 0.25;
+      return;
+    }
+    // Already on their way out of it, as on a zebra.
+    if (w.dash <= 0 && Math.hypot(w.vx, w.vz) > 0.5 && !danger.meets(w.x, w.z, w.vx, w.vz, 0.1)) return;
+    const fast = danger.fast; danger.gather(w, car, this.cars); danger.way(w, w, car, this.all); const { to } = danger; if (fast > CALM || to.pace > 2.5) this.fright(w);
+    if (w.air <= 0 && to.pace > LEAPS && w.dash < LEAPS) w.air = 1e-3; w.goX = to.x; w.goZ = to.z; w.dash = to.pace; w.astray = true;
+  }
+  /** They drop what they were doing and have eyes for the car only. */
+  private fright(w: Walker) {
+    if (w.dash <= 0 || w.state !== 'stop') w.frights++; const m = w.mate; if (m) { m.mate = null; w.mate = null; m.act = 'none'; m.state = 'stop'; m.left = this.r.range(1.5, 3); m.react = 'stare'; m.eyes = 'car'; m.turn = 0.9; m.joy = 0; m.watching = m.left + 0.4; }
+    w.state = 'stop'; w.act = 'none'; w.react = 'stare'; w.eyes = 'car'; w.turn = 0.9; w.joy = 0; w.hurry = w.back = 0; w.left = this.r.range(1.2, 2.6); w.watching = w.left + 0.5;
+  }
+  /** Safe again. A talk goes on only when they still stand together. */
+  private calmDown(w: Walker) { w.dash = 0; const m = w.mate; if (w.state === 'stop' && kerbAt(w.x, w.z).d > 0) { w.left = Math.min(w.left, 0.35); } if (m && Math.hypot(m.x - w.x, m.z - w.z) > 1.4) for (const v of [w, m]) { v.mate = null; v.state = 'walk'; v.eyes = null; v.act = 'none'; v.joy = 0; } }
+  /** A few quick steps, or a leap. */
+  private flee(w: Walker, dt: number) {
+    const dx = w.goX - w.x, dz = w.goZ - w.z, l = Math.hypot(dx, dz) || 1e-6, v = Math.min(w.dash, Math.sqrt(28 * l)), ax = (dx / l) * v - w.vx, az = (dz / l) * v - w.vz, a = Math.hypot(ax, az), most = (w.dash > 2.5 ? PUSH : 8) * dt, k = a > most ? most / a : 1; w.vx += ax * k; w.vz += az * k; w.x += w.vx * dt; w.z += w.vz * dt; w.left -= dt;
+    // In a hurry they turn to where they run; who only steps aside keeps looking where they looked.
+    const aim = w.dash > 2.5 && l > 0.5 ? Math.atan2(-dx, -dz) : w.yaw; w.spin += clamp(clamp(turn(w.yaw, aim) * 6, -6, 6) - w.spin, -40 * dt, 40 * dt); w.yaw = turn(0, w.yaw + w.spin * dt);
   }
 
   /** Legs: where somebody goes this step. */
@@ -211,24 +247,28 @@ export class Crowd {
         const left = p.long - gone;
         if (!onRoad && left > p.long / 2) {
           // At the kerb: go only when there is time to get over, and nothing is still coming.
-          const go = mayCross(c, q.t, crossPace(c, pace)) && ![car, ...q.vehicles].some((o) => o && Math.abs(o.speed) > 1.2 && this.coming(o, c)), edge = kerbAt(w.x + dir.x * 0.75, w.z + dir.z * 0.75).d > -0.12; if (go) { w.state = 'walk'; if (w.left < -900) w.left = 0; } else if (edge) { w.state = 'wait'; if (w.watching <= 0 && w.gazeIn < 0.5) { w.eyes = 'road'; } pace = 0; face = w.watching > 0 && car && w.turn > 0.6 ? Math.atan2(-(car.x - w.x), -(car.z - w.z)) : Math.atan2(-dir.x, -dir.z); } if (w.state === 'wait' && !go) pace = 0;
+          const go = mayCross(c, q.t, crossPace(c, pace)) && ![car, ...this.cars].some((o) => o && Math.abs(o.speed) > 1.2 && this.coming(o, c)), edge = kerbAt(w.x + dir.x * 0.75, w.z + dir.z * 0.75).d > -0.12; if (go) { w.state = 'walk'; if (w.left < -900) w.left = 0; } else if (edge) { w.state = 'wait'; if (w.watching <= 0 && w.gazeIn < 0.5) { w.eyes = 'road'; } pace = 0; face = w.watching > 0 && car && w.turn > 0.6 ? Math.atan2(-(car.x - w.x), -(car.z - w.z)) : Math.atan2(-dir.x, -dir.z); } if (w.state === 'wait' && !go) pace = 0;
         } else {
           w.state = 'walk'; pace = crossPace(c, pace); const need = left - MID; if (need > 0 && redFor(c, q.t) < need / pace + 0.4) pace = Math.min(2.3, Math.max(pace, 2.1));
-          for (const o of car ? [car, ...q.vehicles] : q.vehicles) { if (Math.abs(o.speed) < 0.5 || Math.hypot(o.x - w.x, o.z - w.z) > 26) continue; const what = dodge(o, w.x, w.z, dir, gone - 0.6, left - 0.6); if (what === 'hurry') w.hurry = 0.35; else if (what === 'back') w.back = 0.45; if (what !== 'on') { w.eyes = 'road'; w.spot = { x: o.x, y: 1, z: o.z }; } }
+          for (const o of car ? [car, ...this.cars] : this.cars) { if (Math.abs(o.speed) < 0.5 || Math.hypot(o.x - w.x, o.z - w.z) > 26) continue; const what = dodge(o, w.x, w.z, dir, gone - 0.6, left - 0.6); if (what === 'hurry') w.hurry = 0.35; else if (what === 'back') w.back = 0.45; if (what !== 'on') { w.eyes = 'road'; w.spot = { x: o.x, y: 1, z: o.z }; } }
           if (w.back > 0) { pace = -1.35; haste = 5; face = Math.atan2(-dir.x, -dir.z); } else if (w.hurry > 0) { pace = 2.5; haste = 5; }
         }
       } else if (w.shopIn < 0 && w.state === 'walk') {
         if (!p.shops || gone < 12 || gone > p.long - 12) w.shopIn = r.range(3, 12); else { w.pref += clamp(1 - w.pref, -dt * 0.5, dt * 0.5); if (on(p, w.x, w.z).off > p.hi - 0.22) { w.shopIn = r.range(50, 160); if (w.watching <= 0) { w.state = 'window'; w.left = r.range(5, 13); pace = 0; } } }
       }
       if (w.watching > 0 && w.turn > 0.6 && !c) pace *= 0.78;
+      if (w.astray && !c && kerbAt(w.x, w.z).d > 0) pace = Math.max(pace, 1.7); if (w.pause > 0 && pace > 0) { pace = 0; haste = 6; }
       // Follow the way, round the corner without a sharp turn.
-      const J = joint(w.to, p, w.next, w.pref), rest = (J.x - w.x) * dir.x + (J.z - w.z) * dir.z, look = 1.9; let tx: number, tz: number; const n = other(w.next, w.to), e = { x: (n.x - w.to.x) / w.next.long, z: (n.z - w.to.z) / w.next.long };
-      if (rest > look) { const s = gone + look; tx = from.x + dir.x * s + p.nx * lane; tz = from.z + dir.z * s + p.nz * lane; } else { const s = look - Math.max(0, rest); tx = J.x + e.x * s; tz = J.z + e.z * s; }
+      const J = joint(w.to, p, w.next, w.pref), rest = (J.x - w.x) * dir.x + (J.z - w.z) * dir.z; let tx = 0, tz = 0; const n = other(w.next, w.to), e = { x: (n.x - w.to.x) / w.next.long, z: (n.z - w.to.z) / w.next.long };
+      const ahead = (look: number) => { if (rest > look) { const s = gone + look; tx = from.x + dir.x * s + p.nx * lane; tz = from.z + dir.z * s + p.nz * lane; } else { const s = look - Math.max(0, rest); tx = J.x + e.x * s; tz = J.z + e.z * s; } }, block = pace > 0 ? this.block(w, q, !c) : null;
+      // A car that stands on the pavement: round it, or back where no way leads round.
+      if (block) { ahead(8); if (outOf(block, tx, tz, BODY + 0.1)) ahead(13); if (!through(w.x, w.z, tx, tz, block, BODY + 0.08)) ahead(1.9); else { w.astray = true; w.round = 0.3; if (this.danger.round(w.x, w.z, tx, tz, block)) { tx = this.danger.to.x; tz = this.danger.to.z; } else { pace = 0; if (!c) { w.to = from; w.next = this.choose(w, p, from); } } } } else ahead(1.9);
       if (pace < 0) { wantX = dir.x * pace; wantZ = dir.z * pace; } else { const l = Math.hypot(tx - w.x, tz - w.z) || 1; wantX = ((tx - w.x) / l) * pace; wantZ = ((tz - w.z) / l) * pace; }
-      if (rest < 0.55 && pace >= 0) { w.path = w.next; w.to = n; w.next = this.choose(w, w.path, w.to); }
+      if (rest < 0.55 && pace >= 0 && w.to !== from) { w.path = w.next; w.to = n; w.next = this.choose(w, w.path, w.to); }
       if (pace > 0) { const a = avoid(w, { x: wantX, z: wantZ }, this.around(w)); wantX = wantX * a.slow + a.x; wantZ = wantZ * a.slow + a.z; const l = Math.hypot(wantX, wantZ), most = pace * 1.15; if (l > most) { wantX *= most / l; wantZ *= most / l; } }
     }
-    // Weight: nobody starts, stops or turns at once.
+    // Weight: nobody starts, stops or turns at once. Only after a run they stop as quickly as they can.
+    if (Math.hypot(w.vx, w.vz) > 2.7) haste = Math.max(haste, 12);
     const ax = wantX - w.vx, az = wantZ - w.vz, a = Math.hypot(ax, az), k = a > haste * dt ? (haste * dt) / a : 1; w.vx += ax * k; w.vz += az * k; const v = Math.hypot(w.vx, w.vz), aim = face ?? (v > 0.3 ? Math.atan2(-w.vx, -w.vz) : w.yaw), err = turn(w.yaw, aim), lazy = face !== null && Math.abs(err) < 0.3 && Math.abs(w.spin) < 0.05 ? 0 : clamp(err * 3.2, -2.1, 2.1); w.spin += clamp(lazy - w.spin, -9 * dt, 9 * dt); w.yaw = turn(0, w.yaw + w.spin * dt);
     w.x += w.vx * dt; w.z += w.vz * dt;
   }
@@ -236,14 +276,21 @@ export class Crowd {
   /** A car that will be on that zebra within moments. */
   private coming(o: Obstacle, c: Crossing) { const k = Math.sign(o.speed), fx = -Math.sin(o.yaw) * k, fz = -Math.cos(o.yaw) * k, dx = c.x - o.x, dz = c.z - o.z, ahead = dx * fx + dz * fz, side = Math.abs(dx * -fz + dz * fx); return ahead > -o.halfL - 1 && ahead < Math.abs(o.speed) * 2.4 + o.halfL + 2 && side < 11; }
 
+  /** A car that stands near somebody and may be in their way. Parked ones at the kerb never are. */
+  private block(w: Walker, q: Sense, all: boolean): Obstacle | null { const close = (o: Obstacle) => Math.abs(o.speed) < 1.2 && Math.abs(o.x - w.x) < 7 && Math.abs(o.z - w.z) < 7; if (q.car && close(q.car)) return q.car; if (all) for (const o of this.cars) if (close(o) && kerbAt(o.x, o.z).d < 0.8) return o; return null; }
+
   /** Nobody stands in anybody, in a car or in a wall, whatever they had in mind. */
   private part(q: Sense) {
-    const { dt, car, vehicles } = q, all = this.all;
+    const { dt, car } = q, { all, danger, cars: vehicles } = this;
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), room = 0.58; if (d >= room || d < 1e-6) continue; const k = Math.min((room - d) * 0.5, 0.9 * dt), fixed = (w: Walker) => w.state === 'talk' || w.state === 'window' || w.act === 'photo' || w.act === 'video', ka = fixed(a) && !fixed(b) ? 0.1 : 1, kb = fixed(b) && !fixed(a) ? 0.1 : 1; this.shove(a, (-dx / d) * k * ka, (-dz / d) * k * ka, dt); this.shove(b, (dx / d) * k * kb, (dz / d) * k * kb, dt); }
     for (const w of all) {
-      const at = on(w.path, w.x, w.z), l = w.path.zebra ? 0 : 0.02, off = clamp(at.off, w.path.lo - l, w.path.hi + l); if (off !== at.off) { const k = clamp(off - at.off, -1.6 * dt, 1.6 * dt); w.x += w.path.nx * k; w.z += w.path.nz * k; }
-      const road = kerbAt(w.x, w.z).d; w.out = road > -1.5; if (road > -1.2) for (const o of car ? [car, ...vehicles] : vehicles) { if (Math.abs(o.x - w.x) > 7 || Math.abs(o.z - w.z) > 7) continue; const e = outOf(o, w.x, w.z, BODY + 0.1); if (e) { const l1 = Math.hypot(e.x, e.z), k = Math.min(1, (3.2 * dt) / l1); w.x += e.x * k; w.z += e.z * k; w.vx += (e.x / l1) * dt * 6; w.vz += (e.z / l1) * dt * 6; } }
+      const at = on(w.path, w.x, w.z), l = w.path.zebra ? 0 : 0.02, off = clamp(at.off, w.path.lo - l, w.path.hi + l); if (w.astray && w.dash <= 0 && w.round <= 0 && w.state === 'walk' && Math.abs(off - at.off) < 0.05) w.astray = false; if (off !== at.off && !w.astray) { const k = clamp(off - at.off, -1.6 * dt, 1.6 * dt); w.x += w.path.nx * k; w.z += w.path.nz * k; }
+      const road = kerbAt(w.x, w.z).d; w.out = road > -1.5; if (road > -1.2) for (const o of vehicles) { if (Math.abs(o.x - w.x) > 7 || Math.abs(o.z - w.z) > 7) continue; const e = outOf(o, w.x, w.z, BODY + 0.1); if (e) { const l1 = Math.hypot(e.x, e.z), k = Math.min(1, (3.2 * dt) / l1); w.x += e.x * k; w.z += e.z * k; w.vx += (e.x / l1) * dt * 6; w.vz += (e.z / l1) * dt * 6; } }
       w.x = clamp(w.x, BOUNDS.x0 - PAVE_AV + 0.4, BOUNDS.x1 + 12); w.z = clamp(w.z, BOUNDS.z0 - PAVE_ST + 0.4, BOUNDS.z1 + PAVE_ST - 0.4);
+      // The last word: in no car and in no house. Who had to be pulled out of the way goes on in that direction.
+      danger.gather(w, car, vehicles); const x = w.x, z = w.z, m = danger.free(w, all, car, dt);
+      if (m > 0) { const nx = (w.x - x) / m, nz = (w.z - z) / m, v = w.vx * nx + w.vz * nz, to = Math.min(m / dt, DASH); if (v < to) { w.vx += nx * (to - v); w.vz += nz * (to - v); } if (to > 1.5 && car && Math.abs(car.speed) > 1) { this.fright(w); w.astray = true; } }
+      if (w.air > 0) { w.air += dt / LEAP; if (w.air >= 1) w.air = 0; }
     }
   }
   private shove(w: Walker, x: number, z: number, dt: number) { w.x += x; w.z += z; void dt; }

@@ -1,6 +1,6 @@
 # Chrome Hour
 
-A slow drive, through a city that is still awake or along a country road in the sun. Pick a car in the garage, pick a road, and cruise. There is nothing to win: it is here to look good in a browser.
+A drive through a city that is still awake, or along a country road in the sun. Pick a car in the garage, pick a road, and cruise, or let the tail out. There is nothing to win: it is here to look good in a browser, and to be fun to drive.
 
 Everything you see and hear is made in code: no models or textures are loaded, and only two sounds: the engines of the two cars, three loops each, made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture files, `public/midnight.jpg` and `public/country.jpg`, were taken in the game itself.
 
@@ -9,18 +9,21 @@ npm install
 npm run dev      # http://localhost:5200
 ```
 
-You need a browser with WebGPU. Built and tested in Chrome on a Mac; other browsers have not been tried.
+You need a browser with WebGPU. Built and tested in Chrome on a Mac; other browsers have not been tried. The tools below find Chrome on Mac and Windows; `CHROME=<path>` names another one.
 
 | Key | |
 |---|---|
-| W A S D or arrows, Space | drive, handbrake |
+| W A S D or arrows | drive |
+| Space | handbrake: locks the back wheels, and in a bend the tail comes round |
+| Space and W | spins the wheels on the spot; with A or D it draws circles |
 | C | next camera: chase, low, bonnet |
 | K | cinema: the car drives itself and is filmed |
 | P | photo: stops time, drag to look around, scroll to come closer |
 | L, H | lights, horn |
+| R | back on the road, should you get stuck |
 | Esc | menu: quality, volume, back to the garage |
 
-A gamepad works too.
+A gamepad works too: A is the handbrake, B puts the car back on the road.
 
 ## Adding a car or a map
 
@@ -42,4 +45,4 @@ A map is an entry in `MAPS` and `BUILD` in `src/app.ts`, a picture `public/<id>.
 | `npm run e2e` or `node tools/e2e.mjs start drive` | plays the whole game in real Chrome and says what is broken; one journey is about a minute |
 | `node tools/shot.mjs '/?lab=city' shots/x tools/passes.mjs` | what each drawing pass costs on the GPU |
 
-The design is in `docs/superpowers/specs/2026-12-27-chrome-hour-design.md`.
+The design is in `docs/superpowers/specs/2026-12-27-chrome-hour-design.md`; the livelier driving in `2027-01-01-livelier-driving-design.md` beside it.

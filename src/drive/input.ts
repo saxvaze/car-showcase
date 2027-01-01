@@ -1,10 +1,10 @@
 import { clamp } from '../core/math';
 import type { Controls } from '../core/types';
 
-export type Action = 'camera' | 'cinema' | 'photo' | 'lights' | 'horn' | 'menu';
-const KEYS: Record<string, Action> = { KeyC: 'camera', KeyK: 'cinema', KeyP: 'photo', KeyL: 'lights', KeyH: 'horn', Escape: 'menu' };
-/** Standard gamepad: Y, X, back, up, stick press, start. */
-const PAD: [number, Action][] = [[3, 'camera'], [2, 'cinema'], [8, 'photo'], [12, 'lights'], [10, 'horn'], [9, 'menu']];
+export type Action = 'camera' | 'cinema' | 'photo' | 'lights' | 'horn' | 'road' | 'menu';
+const KEYS: Record<string, Action> = { KeyC: 'camera', KeyK: 'cinema', KeyP: 'photo', KeyL: 'lights', KeyH: 'horn', KeyR: 'road', Escape: 'menu' };
+/** Standard gamepad: Y, X, back, up, stick press, B, start. */
+const PAD: [number, Action][] = [[3, 'camera'], [2, 'cinema'], [8, 'photo'], [12, 'lights'], [10, 'horn'], [1, 'road'], [9, 'menu']];
 const DRIVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
 
 /** Sticks never rest exactly in the middle, and small movements should steer finely. */

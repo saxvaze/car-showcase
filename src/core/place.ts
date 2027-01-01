@@ -1,7 +1,7 @@
 import type { Bed } from '../drive/bed';
 import type { Heard } from '../drive/sound';
 import type { Stage } from '../motion/cinema';
-import type { CarEntry, CarLights, CarModel, CarState, Controls, Frame, Part } from './types';
+import type { CarEntry, CarLights, CarModel, CarState, Controls, Frame, Obstacle, Part } from './types';
 import type { World } from './world';
 import type * as THREE from 'three/webgpu';
 
@@ -14,6 +14,8 @@ export interface Roads {
   /** What the corner of the screen says here. */
   nameAt(x: number, z: number): string;
   driver(): Driver;
+  /** The nearest place in a lane with room for a car, for somebody who has to be back on the road; facing about the way the car did where it can. */
+  lane(x: number, z: number, yaw: number, cars: readonly Obstacle[]): { x: number; z: number; yaw: number };
   /** Left out: the city's. */
   bed?: Bed; stage?: Stage;
   /** Headlamps are on when the drive begins. */
@@ -33,6 +35,8 @@ export interface Place {
   lights: { update(s: CarState, on: CarLights, eye?: THREE.Vector3): void };
   roads?: Roads;
   people?: Part & { onFlash?: (at: THREE.Vector3) => void };
+  /** Puts cars that were shoved about back to their kerbs, for a cut. */
+  tidy?(): void;
   train?: { z: number; on: boolean };
   /** Milliseconds each step of building took. */
   took: Record<string, number>;

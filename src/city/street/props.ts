@@ -37,8 +37,8 @@ export class Pieces {
   static row = (z: number) => Math.min(STREETS.length - 1, Math.max(0, Math.round((z - STREETS[0].at) / 120)));
   at(x: number, z: number) { return this.all[Pieces.col(x) * STREETS.length + Pieces.row(z)]; }
   private hulls = new Map<Shape, Hull>(); private stamps = new Map<Piece, Map<number, { h: Hull; x: number; y: number; z: number; yaw: number; k: number }[]>>();
-  /** Stamps a shape. Small things are left out of the mirror and disappear in the distance. */
-  put(s: Shape, x: number, y: number, z: number, yaw = 0, o: { fine?: boolean; k?: number; tint?: number } = {}) { const p = this.at(x, z); (o.fine ? p.fine : p.main).put(s, x, y, z, yaw, o.k ?? 1, o.tint ?? 1); if (o.fine) return;
+  /** Stamps a shape. Small things are left out of the mirror and disappear in the distance; for those it says where their corners are. */
+  put(s: Shape, x: number, y: number, z: number, yaw = 0, o: { fine?: boolean; k?: number; tint?: number } = {}) { const p = this.at(x, z), from = p.fine.verts; (o.fine ? p.fine : p.main).put(s, x, y, z, yaw, o.k ?? 1, o.tint ?? 1); if (o.fine) return { from, n: p.fine.verts - from, mesh: () => p.small[0] as THREE.Mesh | undefined };
     let h = this.hulls.get(s), tiles = this.stamps.get(p); if (!h) this.hulls.set(s, (h = weld(s.pos, s.idx, 0.025))); if (!tiles) this.stamps.set(p, (tiles = new Map()));
     const key = tileOf(x, z), list = tiles.get(key), stamp = { h, x, y, z, yaw, k: o.k ?? 1 }; if (list) list.push(stamp); else tiles.set(key, [stamp]);
   }

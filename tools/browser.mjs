@@ -6,9 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const PORT = process.env.PORT ?? 5200;
-const APP = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const MAC = process.platform === 'darwin', WIN = process.platform === 'win32';
+/** Where Chrome is; CHROME=... names another one. */
+const APP = process.env.CHROME ?? (MAC ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : WIN ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome');
 const WEBGPU = ['--enable-unsafe-webgpu', '--enable-features=WebGPUDeveloperFeatures', '--disable-dawn-features=timestamp_quantization'];
-const FLAGS = ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--remote-debugging-port=0', '--window-size=1600,900'];
+const FLAGS = ['--headless=new', ...(MAC ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--remote-debugging-port=0', '--window-size=1600,900'];
 export const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // Several people may use this at once: at most two browsers draw at the same time, the others wait their turn.
