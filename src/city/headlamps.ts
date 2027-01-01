@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { lerp, smooth } from '../core/math';
-import type { CarLights, CarModel, CarState } from '../core/types';
+import { LAYER, type CarLights, type CarModel, type CarState } from '../core/types';
 import type { Lamps } from '../core/lamps';
 
 /** What two old sealed beams throw on the road: two warm lobes that run together, cut off at the top. */
@@ -19,7 +19,7 @@ export class Headlamps {
 
   constructor(scene: THREE.Scene, private lamps: Lamps, model: CarModel, shadow: number) {
     this.beam = new THREE.SpotLight('#ffe9c8', 0, 60, 0.62, 0.5, 2); this.beam.map = beam(); this.beam.castShadow = true; this.beam.shadow.autoUpdate = false; this.beam.shadow.mapSize.set(shadow, shadow);
-    this.beam.shadow.camera.near = 0.4; this.beam.shadow.bias = -0.0008; this.beam.shadow.normalBias = 0.03; this.beam.shadow.radius = 2; scene.add(this.beam, this.beam.target);
+    this.beam.shadow.camera.near = 0.4; this.beam.shadow.bias = -0.0008; this.beam.shadow.normalBias = 0.03; this.beam.shadow.radius = 2; this.beam.shadow.camera.layers.set(LAYER.CAST); scene.add(this.beam, this.beam.target);
     this.tails = [0, 1].map(() => lamps.add({ at: [0, -20, 0], color: '#ff1a0c', power: 0.1, reach: 7 })); this.fit(model);
   }
 

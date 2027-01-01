@@ -2,7 +2,7 @@
 
 A slow drive through a city that is still awake. Pick a car in the garage, pick a city, and cruise. There is nothing to win: it is here to look good in a browser.
 
-Everything you see and hear is made in code: no models, textures or sounds are loaded. The only picture file, `public/midnight.jpg`, was taken in the game itself.
+Everything you see and hear is made in code: no models or textures are loaded, and only one sound: the engine of the Cadillac, three loops made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture file, `public/midnight.jpg`, was taken in the game itself.
 
 ```bash
 npm install
@@ -37,6 +37,8 @@ A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a
 | `/?lab=city`, `car`, `people`, `street`, `fleet` ... | one part on its own (development only), see `src/lab/` |
 | `node tools/shot.mjs '/?lab=city' shots/x steps.mjs` | real Chrome, real key presses, pictures |
 | `CAR=cobra-427 node tools/shot.mjs '/' shots/x tools/car.mjs` | every picture a car has to be good in: garage, street, film, photo |
+| `node tools/ab.mjs` | what a thing really costs the graphics chip, with it and without it by turns |
+| `node tools/loop.mjs in.mp3 out.mp3 0 9.9 flat` | cuts a seamless engine loop out of a recording |
 | `npm run e2e` or `node tools/e2e.mjs start drive` | plays the whole game in real Chrome and says what is broken; one journey is about a minute |
 | `node tools/shot.mjs '/?lab=city' shots/x tools/passes.mjs` | what each drawing pass costs on the GPU |
 

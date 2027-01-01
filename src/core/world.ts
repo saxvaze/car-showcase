@@ -25,6 +25,7 @@ export class World {
   probeHeight = 0.9;
 
   constructor(readonly engine: Engine, o: { look?: Look; sky?: SkyLook | null } = {}) {
+    this.scene.matrixWorldAutoUpdate = false; // `settle` does it, once a frame: a frame is up to nine pictures
     const q = QUALITY[engine.quality], add = Lamps.prototype.add;
     this.view = new View(engine, this.scene, this.camera, o.look); this.lamps = new Lamps(q.shadows, q.shadowSize); this.scene.add(this.lamps.group);
     this.lamps.add = (s: LampSpec) => { this.specs.push(s); return add.call(this.lamps, s); };
@@ -32,33 +33,36 @@ export class World {
     this.sky = o.sky === null ? null : new Sky(engine.renderer, this.scene, o.sky);
   }
 
+  /** Works out where everything is. Whoever draws the scene without `render` has to call it first. */
+  settle() { this.scene.updateMatrixWorld(); }
+
   get kit(): Kit { return { renderer: this.engine.renderer, quality: this.engine.quality, lamps: this.lamps, mirror: this.mirror, probe: this.probe }; }
 
-  /** See-through materials write nothing into the pictures of normals and motion. Call it after putting something new into the scene. */
+  /** See-through materials write nothing into the pictures of normals and motion, and what casts a shadow is shown to the lamps. Call it after putting something new into the scene. */
   clear() {
-    const { mrt, vec4 } = TSL as any; this.scene.traverse((o) => { for (const m of [(o as THREE.Mesh).material ?? []].flat() as THREE.NodeMaterial[]) if (m.transparent && !m.mrtNode) { m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); m.needsUpdate = true; } });
+    const { mrt, vec4 } = TSL as any; this.scene.traverse((o) => { if (o.castShadow && !(o as THREE.Light).isLight) o.layers.enable(LAYER.CAST); for (const m of [(o as THREE.Mesh).material ?? []].flat() as THREE.NodeMaterial[]) if (m.transparent && !m.mrtNode) { m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); m.needsUpdate = true; } });
   }
 
   /** Takes a picture of the finished place, once, for all glass and metal that does not have the live one. */
-  capture(at: [number, number, number], strength = 1) { this.clear(); this.scene.environmentNode = null; const env = stillEnv(this.engine.renderer, this.scene, new THREE.Vector3(...at)); this.scene.environmentNode = env; this.scene.environmentIntensity = strength; }
+  capture(at: [number, number, number], strength = 1) { this.clear(); this.settle(); this.scene.environmentNode = null; const env = stillEnv(this.engine.renderer, this.scene, new THREE.Vector3(...at)); this.scene.environmentNode = env; this.scene.environmentIntensity = strength; }
 
   add(part: Part) { this.parts.push(part); this.scene.add(part.object); return part; }
 
   /** Bakes the bounced light. `tiles` are pieces of ground and wall the lamps shine on. */
   bake(volumes: Volume[], extra: Bounce[], tiles: Parameters<typeof litTiles>[1], progress?: (share: number) => void) {
-    return bakeBounce(this.engine.renderer, this.scene, [...extra, ...this.parts.flatMap((p) => p.bounce ?? []), ...litTiles(this.specs, tiles)], volumes, progress);
+    this.settle(); return bakeBounce(this.engine.renderer, this.scene, [...extra, ...this.parts.flatMap((p) => p.bounce ?? []), ...litTiles(this.specs, tiles)], volumes, progress);
   }
 
   /** Moves everything on. The camera must already be where it should be. */
   update(dt: number, still = false) {
     const f = this.frame; f.dt = still ? 0 : Math.min(dt, 0.05); f.t += f.dt; f.eye.copy(this.camera.position);
     for (const p of this.parts) p.update?.(f);
-    this.lamps.update(f); this.sky?.update(f.t, f.eye); this.mirror.tick(); this.mirror.see(this.camera);
+    this.lamps.update(f); this.sky?.update(f.t, f.eye); this.mirror.scale = this.engine.mirrorScale; this.probe.facesPerFrame = this.engine.probeFaces; this.mirror.tick(); this.mirror.see(this.camera);
   }
 
   private at = new THREE.Vector3();
   render(dt: number, probe = true) {
-    this.scene.updateMatrixWorld();
+    this.settle();
     if (probe) this.probe.update(this.at.copy(this.frame.focus).setY(this.frame.focus.y + this.probeHeight));
     this.view.render(dt);
   }
@@ -67,7 +71,7 @@ export class World {
   async prepare() {
     this.clear(); const { renderer } = this.engine; this.camera.layers.enable(LAYER.FINE);
     const seen: THREE.Object3D[] = []; this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; seen.push(o); } });
-    this.update(0); this.probe.update(this.frame.focus, true); await renderer.compileAsync(this.scene, this.camera); this.render(1 / 60); this.render(1 / 60);
+    this.update(0); this.settle(); this.probe.update(this.frame.focus, true); await renderer.compileAsync(this.scene, this.camera); this.render(1 / 60); this.render(1 / 60);
     for (const o of seen) o.frustumCulled = true;
     this.render(1 / 60);
   }

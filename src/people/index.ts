@@ -41,6 +41,7 @@ export async function createPeople(kit: Kit): Promise<Part & { onFlash?: (at: TH
   const flashes = [0, 1].map(() => ({ lamp: kit.lamps.add({ at: [0, -30, 0], color: '#e6efff', power: 0, reach: 16 }), left: 0, at: new THREE.Vector3() })), glows = [0, 1].map(() => kit.lamps.add({ at: [0, -30, 0], color: '#bcd4ff', power: 0, reach: 1.6 }));
   const burst = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color('#e6efff').multiplyScalar(45) }), 2); burst.frustumCulled = false; burst.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(burst);
   const boxes: Obstacle[] = persons.map(() => ({ x: 0, z: 0, yaw: 0, halfW: 0.3, halfL: 0.26, speed: 0 })), car: Obstacle = { x: 0, z: 0, yaw: 0, halfW: 1.02, halfL: 2.86, speed: 0 }, acts = crowd.all.map(() => -1), mat = new THREE.Matrix4(), face = new THREE.Quaternion(), look = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), half = d.bones.length / 2, near: number[][] = CAST.map(() => []), far: number[][] = CAST.map(() => []);
+  const order = crowd.all.map((w) => ({ id: w.id, r: 0 }));
   const eyesOf = (w: Walker, f: Frame): V3 | null => { if (w.eyes === 'car' && f.car) return [f.car.position.x, 0.85, f.car.position.z]; if (w.eyes === 'mate' && w.mate) return persons[w.mate.id].body.spot('head', [0, 0.08, -0.05]); if (w.eyes === 'spot') return [w.spot.x, w.spot.y, w.spot.z]; if (w.eyes === 'road') return w.path.zebra ? [w.to.x, 1.6, w.to.z] : null; return null; };
   const part: Awaited<ReturnType<typeof createPeople>> = {
     object: group, crowd, persons, stage,
@@ -64,7 +65,7 @@ export async function createPeople(kit: Kit): Promise<Part & { onFlash?: (at: TH
         const k = s.left > 0 ? smooth(0, 0.05, s.left) : 0; kit.lamps.power(s.lamp, 420 * k); if (k > 0) { s.lamp.position.copy(s.at); face.setFromRotationMatrix(look.lookAt(f.eye, s.at, up)); } mat.compose(s.at, face, new THREE.Vector3().setScalar(0.028 * k)); burst.setMatrixAt(i, mat); s.left -= dt;
       }); burst.instanceMatrix.needsUpdate = true; d.boneTex.needsUpdate = true;
       // Who is drawn how finely.
-      const order = crowd.all.map((w) => ({ id: w.id, r: Math.hypot(w.x - f.eye.x, w.z - f.eye.z) })).sort((a, b) => a.r - b.r); for (const l of near) l.length = 0; for (const l of far) l.length = 0;
+      for (const o of order) { const w = crowd.all[o.id]; o.r = Math.hypot(w.x - f.eye.x, w.z - f.eye.z); } order.sort((a, b) => a.r - b.r); for (const l of near) l.length = 0; for (const l of far) l.length = 0;
       order.forEach((o, i) => (o.r < CLOSE && i < MOST_CLOSE ? near : far)[roleOf(o.id).kind].push(o.id)); for (let k = 0; k < CAST.length; k++) stage.show(k, near[k], far[k], (row) => Math.hypot(crowd.all[row].x - f.focus.x, crowd.all[row].z - f.focus.z) < 34);
     },
   };

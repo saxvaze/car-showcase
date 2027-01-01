@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { clamp, rng } from '../../core/math';
 import { LAYER, type Fleet, type Frame, type Kit } from '../../core/types';
+import { blocked } from '../../city/buildings/sight';
+import { BLOCKS } from '../../city/plan';
 import { finishes } from './finish';
 import { hullOf, KINDS, LIMIT } from './kinds';
 import type { Model } from './model';
@@ -9,7 +11,8 @@ import { wheel } from './wheel';
 /** Near cars are drawn whole; the rest, the wet road's mirror, the shadows and the paint's reflections get the simple shapes. */
 const { near: NEAR, most: MOST, seen: SEEN, wet: WET, cast: CAST } = LIMIT;
 
-interface Unit { kind: number; x: number; z: number; yaw: number; steer: number; spin: number; px: number; pz: number; pyaw: number; psteer: number; pspin: number; moves: boolean; seed: number; paint: number[]; look: number[]; stop: number; left: number; right: number; free: number; far: number; fresh: boolean; placed: boolean; close: boolean; wantStop: boolean; wantLeft: boolean; wantRight: boolean }
+const HOUSES = BLOCKS.filter((b) => b.kind === 'lots').map((b) => b.inner);
+interface Unit { kind: number; x: number; z: number; yaw: number; steer: number; spin: number; px: number; pz: number; pyaw: number; psteer: number; pspin: number; moves: boolean; seed: number; paint: number[]; look: number[]; stop: number; left: number; right: number; free: number; far: number; fresh: boolean; placed: boolean; close: boolean; /** False while houses stand in between. */ seen: boolean; wantStop: boolean; wantLeft: boolean; wantRight: boolean }
 
 /** Greys, black and white first, as on any real street; a few deep colours, and red only now and then and never bright. */
 const PAINTS: [string, number, number][] = [['#08090b', 0.35, 18], ['#c9cbcc', 0.12, 18], ['#666b72', 0.55, 15], ['#9a9fa5', 0.55, 15], ['#30343a', 0.55, 12], ['#0d2350', 0.5, 8], ['#0f3528', 0.45, 5], ['#46535f', 0.55, 6], ['#77705f', 0.55, 4], ['#470d10', 0.45, 3]];
@@ -58,7 +61,7 @@ export function createFleet(kit: Kit): Fleet {
   const blobG = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobBlock = new Block(['iAt', 'iSize'], SEEN, [blobG]); let blobCount = 0; const blob = mesh(blobG, mat.blob, (p) => (p === 'eye' ? blobCount : 0)); blob.renderOrder = -1;
 
   const cars: Unit[] = [];
-  const make = (kind: number, seed: number, moves: boolean): Unit => { const r = rng(seed ^ 0x51f3), id = KINDS[kind].id; const dark = r.chance(0.35), face = r.chance(0.45) ? 1 : 0, s = dark ? r.range(0.02, 0.05) : r.range(0.42, 0.6); return { kind, x: 0, z: 0, yaw: 0, steer: moves ? 0 : r.range(-0.12, 0.12), spin: r() * 6, px: 0, pz: 0, pyaw: 0, psteer: 0, pspin: 0, moves, seed: r(), paint: paintFor(seed, id), look: [s, s, s * 1.02, face], stop: 0, left: 0, right: 0, free: id === 'cab' && r.chance(moves ? 0.6 : 0.25) ? 1 : 0, far: 0, fresh: true, placed: false, close: false, wantStop: false, wantLeft: false, wantRight: false }; };
+  const make = (kind: number, seed: number, moves: boolean): Unit => { const r = rng(seed ^ 0x51f3), id = KINDS[kind].id; const dark = r.chance(0.35), face = r.chance(0.45) ? 1 : 0, s = dark ? r.range(0.02, 0.05) : r.range(0.42, 0.6); return { kind, x: 0, z: 0, yaw: 0, steer: moves ? 0 : r.range(-0.12, 0.12), spin: r() * 6, px: 0, pz: 0, pyaw: 0, psteer: 0, pspin: 0, moves, seed: r(), paint: paintFor(seed, id), look: [s, s, s * 1.02, face], stop: 0, left: 0, right: 0, free: id === 'cab' && r.chance(moves ? 0.6 : 0.25) ? 1 : 0, far: 0, fresh: true, placed: false, close: false, seen: true, wantStop: false, wantLeft: false, wantRight: false }; };
 
   // Real light of the cars that move, handed to those nearest to the eye.
   const beams = Array.from({ length: 8 }, () => ({ light: kit.lamps.add({ at: [0, -40, 0], color: '#eef3ff', power: 0, reach: 30, cone: { to: [0, -40, -10], angle: 0.27, soft: 1 } }) as THREE.SpotLight, car: -1, on: 0 }));
@@ -72,12 +75,19 @@ export function createFleet(kit: Kit): Fleet {
   function look(c: THREE.Camera) { c.getWorldDirection(dir); was.setFromMatrixPosition(c.matrixWorld); if (dir.dot(ahead) < 0.985 || was.distanceToSquared(eye) > 4) { ahead.copy(dir); eye.copy(was); sort(); fill(); } }
 
   const alive: Unit[] = [], shade: Unit[] = []; let nearSet: Unit[][] = KINDS.map(() => []);
+  /** Hidden from nose to tail, with room for what eye and car move until somebody looks again. */
+  function behind(c: Unit) {
+    for (let k = -1; k <= 1; k++) { const x = c.x - Math.sin(c.yaw) * 5 * k, z = c.z - Math.cos(c.yaw) * 5 * k; let shut = false; for (const w of HOUSES) if (blocked(eye.x, eye.z, x, z, w, 2)) { shut = true; break; } if (!shut) return false; }
+    return true;
+  }
   function sort() {
     alive.length = 0; for (const c of cars) { const x = c.x - eye.x, z = c.z - eye.z; c.far = Math.hypot(x, z); if (c.far < 9 || (x * ahead.x + z * ahead.z > -9 && c.far < 330)) alive.push(c); }
     alive.sort((a, b) => a.far - b.far); nearSet = KINDS.map(() => []); let n = 0; order = [];
     const reach = object.userData.near as number;
     // A car at the border keeps the shape it has, so that it does not flicker between the two.
-    for (const c of alive) { c.close = c.far < reach + (c.close ? 2 : 0) && n < MOST; if (c.close) { nearSet[c.kind].push(c); n++; } else if (order.length < SEEN) order.push(c); }
+    // From the street, houses hide most of the city's cars. They keep their lights, which shine round the corner.
+    for (const c of alive) c.seen = eye.y > 12 || !behind(c);
+    for (const c of alive) { if (!c.seen) { c.close = false; continue; } c.close = c.far < reach + (c.close ? 2 : 0) && n < MOST; if (c.close) { nearSet[c.kind].push(c); n++; } else if (order.length < SEEN) order.push(c); }
     shade.length = 0; for (const c of cars) if (Math.hypot(c.x - focus.x, c.z - focus.z) < 26) shade.push(c); shade.sort((a, b) => Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z)); shade.length = Math.min(shade.length, CAST);
   }
   const write = (b: Block, i: number, c: Unit) => { b.put(i, c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw), c.px, c.pz, Math.cos(c.pyaw), Math.sin(c.pyaw), c.paint[0], c.paint[1], c.paint[2], c.paint[3], c.moves ? 1 : 0, c.stop, c.left, c.right, c.moves ? 1 : 0, c.free, c.seed, c.kind); };
@@ -86,9 +96,9 @@ export function createFleet(kit: Kit): Fleet {
       const f = KINDS[k].form; for (const c of set) for (const [ax, s] of [[f.axle, 1], [f.axle, -1], [-f.axle, 1], [-f.axle, -1]] as const) { const steer = ax > 0 ? c.steer : 0, old = ax > 0 ? c.psteer : 0; spun.put(w++, c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw), c.px, c.pz, Math.cos(c.pyaw), Math.sin(c.pyaw), (s * f.track) / 2, f.wheel, -ax, s, steer, c.spin, old, c.pspin, ...c.look); } });
     wheelCount = w; spun.sent();
     let i = 0; for (const c of order) write(farBlock, i++, c); farCount = i; farBlock.sent();
-    wetCount = Math.min(WET, alive.length); for (let j = 0; j < wetCount; j++) write(wetBlock, j, alive[j]); wetBlock.sent();
+    wetCount = 0; for (const c of alive) { if (wetCount >= WET) break; if (c.seen) write(wetBlock, wetCount++, c); } wetBlock.sent();
     shade.forEach((c, j) => write(castBlock, j, c)); castCount = shade.length; castBlock.sent();
-    let b = 0; for (const c of alive) { if (c.far > 90 || b >= SEEN) break; blobBlock.put(b++, c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw), hull[c.kind].halfW, hull[c.kind].halfL, 0, 0); } blobCount = b; blobBlock.sent();
+    let b = 0; for (const c of alive) { if (c.far > 90 || b >= SEEN) break; if (c.seen) blobBlock.put(b++, c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw), hull[c.kind].halfW, hull[c.kind].halfL, 0, 0); } blobCount = b; blobBlock.sent();
   }
 
   function light(dt: number) {

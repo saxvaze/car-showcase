@@ -3,7 +3,7 @@ import { type City, createCity } from './city';
 import { AVENUES, STREETS, START } from './city/plan';
 import { Engine, QUALITY } from './core/engine';
 import { clamp, damp } from './core/math';
-import { Pace } from './core/pace';
+import { Beat, Pace } from './core/pace';
 import type { CarLights, CarModel, Controls, MapEntry, Quality } from './core/types';
 import { PlayerCamera, type CameraMode } from './drive/cameras';
 import { Drive } from './drive/car';
@@ -41,7 +41,7 @@ export class App {
   /** The car drives itself and is filmed. */
   film = false;
   private carId = CARS[0].id; private paint = CARS[0].paints[0].id; private lamps = true;
-  private pace = new Pace(); private gpu: number | null = null; private asking = false; private tick = 0; private last = 0; private fade = 0;
+  private pace = new Pace(); private beat = new Beat(); private gpu: number | null = null; private asking = false; private tick = 0; private last = 0; private fade = 0;
   private orbit = { yaw: 0, pitch: 0, far: 7 };
   /** Development: stops the clock, so that a test can call `frame` itself. */
   held = false;
@@ -69,7 +69,7 @@ export class App {
       engine.renderer.setAnimationLoop(null); this.sound.volume = 0; this.mode = 'problem'; this.input.enabled = false; this.ui.problem('The lights went out', 'The graphics card stopped answering. Reload the page to drive on.');
     };
     await this.garage.world.prepare(); this.garage.reveal(); this.go('title');
-    this.last = performance.now(); engine.renderer.setAnimationLoop(() => { const now = performance.now(), dt = (now - this.last) / 1000; this.last = now; if (!this.held) this.frame(dt); });
+    this.last = performance.now(); engine.renderer.setAnimationLoop((now: number) => { if (!this.beat.due(now / 1000)) return; const dt = Math.max(0, (now - this.last) / 1000); this.last = now; if (!this.held) this.frame(dt); });
   }
 
   private shown = new Map<string, CarModel>();
@@ -104,9 +104,11 @@ export class App {
     this.drive = new Drive(this.city.entry.size, this.city.entry.nature); this.cinema!.anchors = this.city.car.anchors; this.drive.reset(START.x, START.z, START.yaw); this.cam = new PlayerCamera(); this.cam.anchors = this.city.car.anchors; this.lamps = true; this.fade = 0; this.last = performance.now(); this.go('drive');
   }
 
-  /** A photo that nobody turns is finished after a moment. It is not drawn again then: single glints on the wet road would twinkle, and the computer may rest. */
+  /** A photo that nobody turns is finished after a moment, and so is the street behind the menu. They are not drawn again then: single glints on the wet road would twinkle, and the computer may rest. */
   private still = { since: 0, seen: '' };
-  private get finished() { return this.mode === 'photo' && this.still.since > 1.5; }
+  private get finished() { return (this.mode === 'photo' || this.mode === 'menu') && this.still.since > 1.5; }
+  /** Starts the count anew when the picture has changed. */
+  private rest(dt: number, seen: string) { seen += ` ${this.mode} ${this.engine.quality} ${innerWidth} ${innerHeight} ${devicePixelRatio}`; if (seen !== this.still.seen || this.fade < 0.99) { this.still.seen = seen; this.still.since = 0; } else this.still.since += dt; }
 
   /** One frame of whatever is on. */
   frame(dt: number) {
@@ -126,16 +128,15 @@ export class App {
       car.root.position.copy(s.position); car.root.rotation.y = s.yaw; car.pose(s); car.setLights(on); car.update?.(f); lights.update(s, on, world.camera.position);
       if (this.film) this.cinema!.update(dt, s, f); else this.cam.update(dt, s, world.camera, f);
       this.ui.hud({ kmh: Math.abs(s.speed) * 3.6, gear: s.reverse ? 'R' : 'D', place: placeAt(s.position.x, s.position.z), camera: this.cam.mode, cinema: this.film, lights: this.lamps });
-    } else if (this.mode === 'photo') { this.input.controls(); this.photo(dt); }
-    if (this.mode !== 'photo') this.still.since = 0;
+    } else if (this.mode === 'photo') { this.input.controls(); this.photo(dt); } else this.rest(dt, '');
+    if (live) this.still.since = 0;
     if (!this.finished) { world.view.u.fade.value = this.fade; world.update(dt, !live); world.render(live ? dt : 1 / 60, live); }
     this.sound.update(dt, s, f, { train: this.city!.train, muted: !live, ...turn });
   }
 
   /** The world stands still and the camera walks round the car. */
   private photo(dt: number) {
-    const { camera: c, view } = this.city!.world, s = this.drive!.state.position, o = this.orbit, flat = Math.cos(o.pitch) * o.far, seen = `${o.yaw} ${o.pitch} ${o.far} ${innerWidth} ${innerHeight} ${devicePixelRatio}`;
-    if (seen !== this.still.seen) { this.still.seen = seen; this.still.since = 0; } else this.still.since += dt;
+    const { camera: c, view } = this.city!.world, s = this.drive!.state.position, o = this.orbit, flat = Math.cos(o.pitch) * o.far; this.rest(dt, `${o.yaw} ${o.pitch} ${o.far}`);
     c.position.set(s.x + Math.sin(o.yaw) * flat, Math.max(0.24, 0.75 + Math.sin(o.pitch) * o.far), s.z + Math.cos(o.yaw) * flat); c.lookAt(s.x, 0.72, s.z); if (c.fov !== 34) { c.fov = 34; c.updateProjectionMatrix(); }
     Object.assign(view.look.focus, { size: 2, at: o.far - 0.6, range: 9 });
   }

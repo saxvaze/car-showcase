@@ -89,7 +89,7 @@ export async function createStreet(kit: Kit): Promise<Part> {
       shown = tick; for (const [i, n] of NODES.entries()) for (let k = 0; k < KINDS; k++) state[k * NODES.length + i] = lensOn(k, n, f.t) * 255; board.needsUpdate = true;
       signalLamps.forEach((l, i) => { const o = l.av ? 0 : 3, k = state[(o + 2) * NODES.length + l.node] ? 'green' : state[(o + 1) * NODES.length + l.node] ? 'amber' : 'red'; if (last[i] !== k) { last[i] = k; l.light.color.copy(hues[k]); } });
     }
-    rail.update(f, train); pieces.see(f.eye); vapour.update(f);
+    rail.update(f, train); pieces.see(f.eye, f.focus); vapour.update(f);
   };
   return { object, bounce, update };
 }

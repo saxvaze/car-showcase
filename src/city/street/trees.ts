@@ -2,9 +2,10 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { N } from '../../core/bake';
 import { rng, type Rng } from '../../core/math';
+import { caster } from '../../core/cast';
 import { LAYER } from '../../core/types';
 import { Sculpt, skin, type V3 } from './sculpt';
-import type { Pieces } from './props';
+import { tileOf, type Pieces } from './props';
 const { attribute, cameraViewMatrix, diffuseColor, float, max, mix, positionLocal, sin, texture, time, uv, vec3, vec4 } = TSL as any;
 
 /** Thin things light up from behind: a leaf shines when a lamp is on its other side, steam does not care where the lamp is. */
@@ -81,7 +82,13 @@ export class Trees {
         }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(O, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('tint', new THREE.BufferAttribute(T, 4, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, this.material); mesh.name = `leaves ${piece.col}${piece.row}`; mesh.castShadow = mesh.receiveShadow = true; piece.leaves.push(mesh); into.add(mesh);
+      const mesh = new THREE.Mesh(g, this.material); mesh.name = `leaves ${piece.col}${piece.row}`; mesh.receiveShadow = true; piece.leaves.push(mesh); into.add(mesh);
+      // The shadows are thrown by the same leaves, in tiles.
+      const tiles = new Map<number, number[]>(); for (let j = 0; j < n; j++) { const w = j * 12, key = tileOf((P[w] + P[w + 9]) / 2, (P[w + 2] + P[w + 11]) / 2), quads = tiles.get(key); if (quads) quads.push(j); else tiles.set(key, [j]); }
+      for (const quads of tiles.values()) {
+        const s = new THREE.BufferGeometry(), idx = new Uint32Array(quads.length * 6), ball = new THREE.Box3(), at = new THREE.Vector3(); quads.forEach((j, e) => { idx.set([j * 4, j * 4 + 2, j * 4 + 1, j * 4 + 1, j * 4 + 2, j * 4 + 3], e * 6); for (let c = 0; c < 4; c++) ball.expandByPoint(at.fromArray(P, (j * 4 + c) * 3)); });
+        for (const name of ['position', 'normal', 'uv', 'tint']) s.setAttribute(name, g.attributes[name]); s.setIndex(new THREE.BufferAttribute(idx, 1)); s.boundingBox = ball; s.boundingSphere = ball.getBoundingSphere(new THREE.Sphere()); const shade = caster(s, this.material); shade.name = 'leaves shade'; shade.matrixAutoUpdate = false; piece.shade.add(shade);
+      }
     }
   }
 

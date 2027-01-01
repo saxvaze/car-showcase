@@ -32,7 +32,7 @@ export async function createCity(engine: Engine, entry: CarEntry, paint: string,
     async setCar(next, colour) {
       const model = built.get(next.id) ?? await next.build(kit); built.set(next.id, model); model.setPaint(colour); if (model === city.car) return;
       world.scene.remove(city.car.root); world.scene.add(model.root); world.probe.hide(model.root); world.clear(); lights.fit(model); city.car = model; city.entry = next;
-      await engine.renderer.compileAsync(world.scene, world.camera);
+      world.settle(); await engine.renderer.compileAsync(world.scene, world.camera);
     },
   };
   return city;

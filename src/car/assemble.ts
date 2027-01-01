@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { caster, hullOf } from '../core/cast';
 import type { CarEntry, CarModel, CarState, Kit } from '../core/types';
 import { materials, swatches, type Recipe } from './materials';
 
@@ -25,23 +26,28 @@ export interface Design extends Omit<CarEntry, 'paints' | 'build'> {
   rear?: number;
 }
 
+/** What throws the car's shadow: outer skin, what lies inside it, one wheel. Two or three centimetres are all a soft shadow can show. */
+interface Made { parts: Parts; skin: THREE.BufferGeometry; inside: THREE.BufferGeometry; wheel: THREE.BufferGeometry }
+const shade = (parts: Parts): Made => ({ parts, skin: hullOf([parts.paint, parts.chrome], 0.025), inside: hullOf([parts.dark, parts.hide], 0.04), wheel: hullOf([parts.tyre, parts.cover], 0.03) });
+const SKIN = new THREE.MeshBasicNodeMaterial(), OPEN = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+
 /** What the rest of the game sees of a design. */
 export function entryOf(design: Design): CarEntry {
-  let made: Parts | null = null; const { parts, anchors: _a, paints, art: _t, hide: _h, rear: _r, ...said } = design;
-  return { ...said, paints: swatches(paints), build: async (kit) => assemble(kit, design, (made ??= parts())) };
+  let made: Made | null = null; const { parts, anchors: _a, paints, art: _t, hide: _h, rear: _r, ...said } = design;
+  return { ...said, paints: swatches(paints), build: async (kit) => assemble(kit, design, (made ??= shade(parts()))) };
 }
 
 /** Puts parts, materials and wheels together to a car that steers, rolls and leans. The same for every car. */
-function assemble(kit: Kit, { id, size, anchors, paints, art, hide, rear = 1 }: Design, g: Parts): CarModel {
+function assemble(kit: Kit, { id, size, anchors, paints, art, hide, rear = 1 }: Design, { parts: g, skin, inside, wheel }: Made): CarModel {
   const m = materials(kit, { paints, art: art(), hide }), root = new THREE.Group(), body = new THREE.Group(); root.name = id; root.add(body);
-  const put = (name: keyof Parts, material: THREE.Material, parent: THREE.Object3D, shadow = true) => { const mesh = new THREE.Mesh(g[name], material); mesh.name = name; mesh.castShadow = shadow; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
-  put('paint', m.paint, body); put('chrome', m.chrome, body); put('dark', m.dark, body); put('hide', m.hide, body); put('lamps', m.lamps, body, false); put('decal', m.decal, body, false);
-  const glass = put('glass', m.glass, body, false); glass.receiveShadow = false; glass.renderOrder = 4;
+  const put = (name: keyof Parts, material: THREE.Material, parent: THREE.Object3D) => { const mesh = new THREE.Mesh(g[name], material); mesh.name = name; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
+  put('paint', m.paint, body); put('chrome', m.chrome, body); put('dark', m.dark, body); put('hide', m.hide, body); put('lamps', m.lamps, body); put('decal', m.decal, body); body.add(caster(skin, SKIN), caster(inside, OPEN));
+  const glass = put('glass', m.glass, body); glass.receiveShadow = false; glass.renderOrder = 4;
 
   // Each wheel: a knee that steers, inside it the part that turns. The left ones are the same part, facing the other way.
   const wheels = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([side, end]) => {
     const knee = new THREE.Group(), hub = new THREE.Group(), face = new THREE.Group(); knee.position.set((side * size.track) / 2, size.wheelRadius, (end * size.wheelbase) / 2); if (side < 0) face.rotation.y = Math.PI; if (end > 0) face.scale.x = rear; hub.add(face); knee.add(hub); root.add(knee);
-    put('tyre', m.rubber, face); put('cover', m.chrome, face); return { knee, hub, side, front: end < 0 };
+    put('tyre', m.rubber, face); put('cover', m.chrome, face); face.add(caster(wheel, SKIN)); return { knee, hub, side, front: end < 0 };
   });
   m.setPaint(paints[0].id); m.setLights({ head: false, brake: false, reverse: false, left: false, right: false });
 

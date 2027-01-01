@@ -101,7 +101,7 @@ export const aware = (yaw: number, dx: number, dz: number) => { const d = Math.h
 
 /** True when houses stand between two points. */
 export function hidden(ax: number, az: number, bx: number, bz: number): boolean {
-  for (const b of BLOCKS) { if (b.kind === 'plaza' || b.kind === 'promenade') continue; const r = b.inner; let t0 = 0, t1 = 1; for (const [p, d, lo, hi] of [[ax, bx - ax, r.x0, r.x1], [az, bz - az, r.z0, r.z1]]) { if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) t0 = 2; continue; } const u = (lo - p) / d, v = (hi - p) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); } if (t1 - t0 > 0.004) return true; } return false;
+  for (const b of BLOCKS) { if (b.kind === 'plaza' || b.kind === 'promenade') continue; const r = b.inner, dx = bx - ax, dz = bz - az; let t0 = 0, t1 = 1; if (Math.abs(dx) < 1e-9) { if (ax < r.x0 || ax > r.x1) continue; } else { const u = (r.x0 - ax) / dx, v = (r.x1 - ax) / dx; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); } if (Math.abs(dz) < 1e-9) { if (az < r.z0 || az > r.z1) continue; } else { const u = (r.z0 - az) / dz, v = (r.z1 - az) / dz; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); } if (t1 - t0 > 0.004) return true; } return false;
 }
 
 // ---- everybody ----
