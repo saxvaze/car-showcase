@@ -7,11 +7,11 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
-import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { N } from './bake';
 import { SIZE } from './bounce';
 import { LAYER, type Look, type Quality } from './types';
+import { upscale } from './upscale';
 // three's node types fight more than they help, so shader code is untyped on purpose.
 const { Fn, acesFilmicToneMapping, convertToTexture, dot, float, hash, interleavedGradientNoise, luminance, mix, mrt, normalView, output, packNormalToRGB, pass, positionView, sample, screenCoordinate, screenUV, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity } = TSL as any;
 
@@ -43,7 +43,7 @@ export const QUALITY: Record<Quality, { inner: number; outer: number; mirror: nu
 
 export const NIGHT: Look = {
   exposure: 1.15, bloom: { strength: 0.32, radius: 0.72, threshold: 1.1 }, saturation: 1.16, contrast: 1.07, shadows: '#020409', lights: '#060301',
-  vignette: 0.34, grain: 0.022, motionBlur: 0.7, fringe: 0.0012, focus: { at: 12, range: 40, size: 0 },
+  vignette: 0.34, grain: 0.022, motionBlur: 0.1, fringe: 0.0012, focus: { at: 12, range: 40, size: 0 },
 };
 
 export class Engine {
@@ -75,8 +75,8 @@ export class Engine {
   }
   /** Share of the finished picture's width and height that is really drawn. */
   get scale() { const q = QUALITY[this.quality], r = this.renderer.getPixelRatio(), s = Math.sqrt((q.inner * this.ease * 1e6) / (this.size.w * this.size.h * r * r)); return s > 0.96 ? 1 : Math.max(0.4, Math.round(s * 50) / 50); }
-  /** The same for the wet street's own picture. It is always a little soft, so on a big screen it stops growing. */
-  get mirrorScale() { const r = this.renderer.getPixelRatio(); return QUALITY[this.quality].mirror * (0.6 + 0.4 * this.ease) * Math.min(1, Math.sqrt(2.4e6 / (this.size.w * this.size.h * r * r))); }
+  /** The same for the wet street's own picture. On a big screen it stops growing, but not before one can read a shop sign in a puddle. */
+  get mirrorScale() { const r = this.renderer.getPixelRatio(); return QUALITY[this.quality].mirror * (0.6 + 0.4 * this.ease) * Math.min(1, Math.sqrt(4e6 / (this.size.w * this.size.h * r * r))); }
   /** How many of the six sides of the live reflections are renewed in one frame. */
   get probeFaces() { const n = QUALITY[this.quality].probeFaces; return this.ease < 0.7 ? Math.min(n, 2) : n; }
 }
@@ -85,6 +85,8 @@ export class Engine {
 export class View {
   private pipe: THREE.RenderPipeline | null = null;
   private pass: N; private dark: N = null; private built = '';
+  /** The drawn picture on its way to the smoothing over time. That counts its points to find their depth and motion, so it has to have exactly the size of the scene pass. */
+  private drawn: N;
   /** Every step of the picture that owns memory on the graphics card. Three frees none of it by itself, and photo and film build the steps anew. */
   private steps: { dispose(): void }[] = [];
   /** What the scene pass writes. Made once: three remembers every object under it, and a new one each time would pile those up. */
@@ -104,7 +106,7 @@ export class View {
     const { scene, camera, u } = this, q = QUALITY[this.engine.quality], scale = this.engine.scale, pipe = new THREE.RenderPipeline(this.engine.renderer);
     const own = <T>(step: T) => { this.steps.push(step as N); return step; }, flat = (n: N) => own(convertToTexture(n)) as N;
     const p: N = (this.pass = own(pass(scene, camera))); // Glass and steam add colour only: the shading and the motion blur go by what stands behind them (see `World.clear`).
-    p.setMRT(this.layers); p.setResolutionScale(scale);
+    p.setMRT(this.layers);
     p.getTexture('normal').type = THREE.UnsignedByteType;
     this.dark = null; const color: N = p.getTextureNode('output'), depth: N = p.getTextureNode('depth'), move: N = p.getTextureNode('velocity');
     let out: N = color;
@@ -117,8 +119,9 @@ export class View {
     }
     // Single glowing pixels would crawl: soften them before they are gathered over time.
     out = vec4(out.rgb.min(vec3(60)), 1);
-    out = own(scale < 1 ? taau(flat(out), depth, move, camera) : traa(flat(out), depth, move, camera));
-    if (q.blur > 0) out = motionBlur(flat(out), move.xy.mul(vec2(0.5, -0.5)).mul(u.blur).clamp(-0.05, 0.05), q.blur as N);
+    this.drawn = flat(out); this.fit();
+    out = own(scale < 1 ? upscale(this.drawn, depth, move, camera) : traa(this.drawn, depth, move, camera));
+    if (q.blur > 0) out = motionBlur(flat(out), move.xy.mul(vec2(0.5, -0.5)).mul(u.blur).clamp(u.blur.mul(-0.14), u.blur.mul(0.14)), q.blur as N);
     if (this.look.focus.size > 0) out = own(dof(flat(out), p.getViewZNode(), u.focusAt, u.focusRange, u.focusSize));
     out = flat(out);
     const glow: N = own(bloom(out, 1, 0.7, 1)); glow.strength = u.bloomK; glow.radius = u.bloomR; glow.threshold = u.bloomT;
@@ -132,19 +135,21 @@ export class View {
       film.assign(film.max(0).pow(vec3(1 / 2.2))); film.assign(film.sub(0.42).mul(u.con).add(0.42).clamp(0, 1));
       return vec4(film, 1);
     })();
-    const crisp: N = own(sharpen(flat(graded), scale < 1 ? 0.35 : 0.7));
+    const crisp: N = own(sharpen(flat(graded), scale < 1 ? 0.2 : 0.7));
     const grain = hash(screenCoordinate.x.add(screenCoordinate.y.mul(1973)).add(u.seed)).sub(0.5).mul(u.grain).mul(luminance(crisp.rgb).oneMinus().mul(0.8).add(0.2)).add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(255));
     // Already in the screen's own curve, so nothing may be converted again.
     pipe.outputColorTransform = false; pipe.outputNode = vec4(crisp.rgb.add(grain), 1);
     this.pipe = pipe; this.built = this.key();
   }
+  /** How much is really drawn changes while driving. */
+  private fit() { const { scale } = this.engine; for (const step of [this.pass, this.drawn]) if (step.getResolutionScale() !== scale) step.setResolutionScale(scale); }
   private key() { return [this.engine.quality, this.engine.scale < 1, this.look.focus.size > 0].join(); }
 
   render(dt: number) {
     const l = this.look, u = this.u; this.engine.fit();
     const a = this.engine.size.w / this.engine.size.h; if (Math.abs(this.camera.aspect - a) > 1e-4) { this.camera.aspect = a; this.camera.updateProjectionMatrix(); }
     if (!this.pipe || this.built !== this.key()) this.build();
-    if (this.pass.getResolutionScale() !== this.engine.scale) this.pass.setResolutionScale(this.engine.scale);
+    this.fit();
     // Shade in corners is soft: half of what is really drawn is enough, not half of the finished picture.
     if (this.dark) this.dark.resolutionScale = 0.5 * Math.max(0.5, this.engine.scale);
     u.exposure.value = l.exposure; u.bloomK.value = l.bloom.strength; u.bloomR.value = l.bloom.radius; u.bloomT.value = l.bloom.threshold; u.sat.value = l.saturation; u.con.value = l.contrast; u.low.value.set(l.shadows); u.high.value.set(l.lights);

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { AVENUES, BLOCKS, START, STREETS, kerbAt } from '../src/city/plan';
 import { NIGHT } from '../src/core/engine';
+import { DAY } from '../src/country/day';
 import { rng } from '../src/core/math';
 import type { Frame, Look, Obstacle } from '../src/core/types';
 import { Drive } from '../src/drive/car';
@@ -57,6 +58,9 @@ describe('twelve minutes of film', () => {
     const early = lengths.filter((l) => l < 4.8).length; console.log('ends', JSON.stringify(ends)); console.log('film', bad, worst, Object.fromEntries(used), 'cuts', lengths.length, 'early', early, 'mean', (lengths.reduce((a, b) => a + b, 0) / lengths.length).toFixed(1), 'longest', Math.max(...lengths).toFixed(1));
     expect(bad).toEqual({ wall: 0, kerb: 0, car: 0, own: 0, under: 0, lost: 0, line: 0, size: 0 }); expect(used.size).toBe(10); expect(Math.max(...lengths)).toBeLessThan(9.2); expect(early / lengths.length).toBeLessThan(0.12); expect(stoodAtKerb).toBeLessThan(60); expect(Math.min(...ends.crane)).toBeGreaterThan(3); expect(Math.min(...ends.long)).toBeGreaterThan(6);
   }, 60000);
+  it('films with a long shutter and hands the short one of the driver back', () => { const w = world(), c = new Cinema(w), d = new Drive(HERO), f = { dt: 1 / 60, t: 0, vehicles: [], walkers: [] } as unknown as Frame, mine = w.view.look.motionBlur; d.reset(START.x, START.z, 0); c.start(d.state); for (let i = 0; i < 5; i++) c.update(1 / 60, d.state, f); expect(w.view.look.motionBlur).toBeGreaterThan(0.6); c.stop(); expect(w.view.look.motionBlur).toBe(mine); });
+  // At 140 km/h and 60 pictures a second, a thing 3 m beside the car crosses 267 of 1080 lines from one picture to the next.
+  it('leaves the roadside readable for the driver at full speed', () => { for (const look of [NIGHT, DAY]) { expect(267 * look.motionBlur * 0.5).toBeLessThan(15); expect(look.motionBlur).toBeGreaterThan(0); } });
   it('leaves the lens as it found it', () => { const w = world(), c = new Cinema(w), d = new Drive(HERO), f = { dt: 1 / 60, t: 0, vehicles: [], walkers: [] } as unknown as Frame; d.reset(START.x, START.z, 0); c.start(d.state); for (let i = 0; i < 30; i++) c.update(1 / 60, d.state, f); expect(w.view.look.focus.size).toBeGreaterThan(0); c.stop(); expect(w.view.look.focus).toEqual(NIGHT.focus); expect(w.view.look.motionBlur).toBe(NIGHT.motionBlur); expect(w.camera.fov).toBe(42); });
 });
 

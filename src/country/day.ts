@@ -15,7 +15,7 @@ export const SUN = new THREE.Vector3(-0.66, 0.6, 0.46).normalize();
 export const SKY: DayLook = { sun: SUN, sunColor: '#ffeedb', zenith: '#2a5fb4', horizon: '#a5c8e8', cover: 0.46, air: '#86acd6', haze: 0.00015 };
 export const DAY: Look = {
   exposure: 1, bloom: { strength: 0.16, radius: 0.6, threshold: 1.5 }, saturation: 1.1, contrast: 1.1, shadows: '#01030a', lights: '#050301',
-  vignette: 0.26, grain: 0.012, motionBlur: 0.75, fringe: 0.0007, focus: { at: 12, range: 40, size: 0 },
+  vignette: 0.26, grain: 0.012, motionBlur: 0.1, fringe: 0.0007, focus: { at: 12, range: 40, size: 0 },
 };
 
 export interface Outdoors { world: World; land: Land; maps: Maps; sun: Sun; sky: DaySky }
