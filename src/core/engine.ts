@@ -22,6 +22,11 @@ const { Fn, acesFilmicToneMapping, convertToTexture, dot, float, hash, interleav
  */
 type Any = new (...args: N[]) => N;
 class WideLampsNode extends (ClusteredLightsNode as unknown as Any) {
+  constructor(...a: N[]) {
+    super(...a);
+    // Five pictures a frame each sort all lamps by depth. Depth and number packed into one figure sort without a callback, many times faster.
+    const order: N = this._lightSortOrder, keys = new Float64Array(this.maxLights); order.sort = () => { const n = order.length, z = this._lightViewZ; for (let i = 0; i < n; i++) keys[i] = Math.round((z[i] + 1e5) * 1e3) * 4096 + i; const k = keys.subarray(0, n).sort(); for (let i = 0; i < n; i++) order[i] = k[i] % 4096; return order; };
+  }
   _getLightData(index: N) { const l = super._getLightData(index), to = l.viewPosition.sub(positionView), d = dot(to, to); return { ...l, color: l.color.mul(d.div(d.add(SIZE))) }; }
 }
 class WideLamps extends (ClusteredLighting as unknown as Any) {
@@ -70,12 +75,16 @@ export class Engine {
   }
   /** Share of the finished picture's width and height that is really drawn. */
   get scale() { const q = QUALITY[this.quality], r = this.renderer.getPixelRatio(), s = Math.sqrt((q.inner * this.ease * 1e6) / (this.size.w * this.size.h * r * r)); return s > 0.96 ? 1 : Math.max(0.4, Math.round(s * 50) / 50); }
+  /** The same for the wet street's own picture. It is always a little soft, so on a big screen it stops growing. */
+  get mirrorScale() { const r = this.renderer.getPixelRatio(); return QUALITY[this.quality].mirror * (0.6 + 0.4 * this.ease) * Math.min(1, Math.sqrt(2.4e6 / (this.size.w * this.size.h * r * r))); }
+  /** How many of the six sides of the live reflections are renewed in one frame. */
+  get probeFaces() { const n = QUALITY[this.quality].probeFaces; return this.ease < 0.7 ? Math.min(n, 2) : n; }
 }
 
 /** One camera on one scene, and everything between the lens and the screen. */
 export class View {
   private pipe: THREE.RenderPipeline | null = null;
-  private pass: N; private built = '';
+  private pass: N; private dark: N = null; private built = '';
   /** Every step of the picture that owns memory on the graphics card. Three frees none of it by itself, and photo and film build the steps anew. */
   private steps: { dispose(): void }[] = [];
   /** What the scene pass writes. Made once: three remembers every object under it, and a new one each time would pile those up. */
@@ -97,10 +106,10 @@ export class View {
     const p: N = (this.pass = own(pass(scene, camera))); // Glass and steam add colour only: the shading and the motion blur go by what stands behind them (see `World.clear`).
     p.setMRT(this.layers); p.setResolutionScale(scale);
     p.getTexture('normal').type = THREE.UnsignedByteType;
-    const color: N = p.getTextureNode('output'), depth: N = p.getTextureNode('depth'), move: N = p.getTextureNode('velocity');
+    this.dark = null; const color: N = p.getTextureNode('output'), depth: N = p.getTextureNode('depth'), move: N = p.getTextureNode('velocity');
     let out: N = color;
     if (q.ao) {
-      const normals = sample((at: N) => unpackRGBToNormal(p.getTextureNode('normal').sample(at)) as N), dark: N = own(ao(depth, normals as N, camera)); dark.resolutionScale = 0.5; dark.radius.value = 0.6; dark.thickness.value = 0.4; dark.scale.value = 1.15;
+      const normals = sample((at: N) => unpackRGBToNormal(p.getTextureNode('normal').sample(at)) as N), dark: N = own(ao(depth, normals as N, camera)); this.dark = dark; dark.radius.value = 0.6; dark.thickness.value = 0.4; dark.scale.value = 1.15;
       // Another pattern every frame, which the smoothing over time below turns into even shade; always the same one leaves specks on light paint.
       dark.useTemporalFiltering = true;
       // Lamps and lit windows are not dimmed by corners.
@@ -136,6 +145,8 @@ export class View {
     const a = this.engine.size.w / this.engine.size.h; if (Math.abs(this.camera.aspect - a) > 1e-4) { this.camera.aspect = a; this.camera.updateProjectionMatrix(); }
     if (!this.pipe || this.built !== this.key()) this.build();
     if (this.pass.getResolutionScale() !== this.engine.scale) this.pass.setResolutionScale(this.engine.scale);
+    // Shade in corners is soft: half of what is really drawn is enough, not half of the finished picture.
+    if (this.dark) this.dark.resolutionScale = 0.5 * Math.max(0.5, this.engine.scale);
     u.exposure.value = l.exposure; u.bloomK.value = l.bloom.strength; u.bloomR.value = l.bloom.radius; u.bloomT.value = l.bloom.threshold; u.sat.value = l.saturation; u.con.value = l.contrast; u.low.value.set(l.shadows); u.high.value.set(l.lights);
     u.vig.value = l.vignette; u.grain.value = l.grain; u.blur.value = l.motionBlur * 0.5 * Math.min(1.5, 1 / 60 / Math.max(dt, 1 / 240)); u.fringe.value = l.fringe; u.focusAt.value = l.focus.at; u.focusRange.value = l.focus.range; u.focusSize.value = l.focus.size; u.seed.value = (u.seed.value + 7.13) % 1000;
     this.pipe!.render();

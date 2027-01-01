@@ -62,7 +62,8 @@ export async function createBuildings(kit: Kit): Promise<Part> {
   bounce.push(...shine.bounce);
 
   const walls = BLOCKS.filter((b) => b.kind === 'lots').map((b) => b.inner);
-  return { object: root, bounce, update(f: Frame) { clock.value = f.t; for (const n of near) n.mesh.visible = !hidden(f.eye, n.span, n.reach, walls); } };
+  const was = new THREE.Vector3(Infinity);
+  return { object: root, bounce, update(f: Frame) { clock.value = f.t; if (was.distanceToSquared(f.eye) < 0.01) return; was.copy(f.eye); for (const n of near) n.mesh.visible = !hidden(f.eye, n.span, n.reach, walls); } };
 }
 
 /** At most one lamp every few metres: the nearest two melt into a stronger one between them, until the city can afford them all. */

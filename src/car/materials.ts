@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { N } from '../core/bake';
+import { calmShine } from '../core/shine';
 import type { CarLights, Kit, Paint } from '../core/types';
 import { LAMP } from './geo';
 // three's node types fight more than they help, so shader code is untyped on purpose.
@@ -76,7 +77,7 @@ export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress):
   const two = smoothstep(0, fwidth(tag.z).max(1e-4), tag.z);
   paint.colorNode = mix(mix(mix(edge, face, facing.pow(0.85)), spark, glint.mul(0.25)), second, two).mul(gap.oneMinus());
   paint.metalnessNode = metal.mul(two.oneMinus()).mul(gap.oneMinus()); paint.roughnessNode = mix(rough, float(1), gap); paint.clearcoatNode = gap.oneMinus(); paint.specularIntensityNode = gap.oneMinus();
-  paint.aoNode = tag.y.mul(gap.oneMinus()); paint.envNode = env();
+  paint.aoNode = tag.y.mul(gap.oneMinus()); paint.envNode = env(); paint.outputNode = calmShine();
 
   // ---- bright metal
   const chrome = new THREE.MeshStandardNodeMaterial({ metalness: 1 }); chrome.colorNode = vec3(0.71, 0.72, 0.735); chrome.roughnessNode = tag.x.add(0.045); chrome.envNode = env();

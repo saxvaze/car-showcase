@@ -22,7 +22,7 @@ export class Probe {
   /** How much brighter than life the car mirrors its surroundings. A film crew would light it; this is our light. */
   readonly gain = uniform(1);
 
-  constructor(private renderer: THREE.WebGPURenderer, private scene: THREE.Scene, size = 256, private facesPerFrame = 6) {
+  constructor(private renderer: THREE.WebGPURenderer, private scene: THREE.Scene, size = 256, public facesPerFrame = 6) {
     this.target = new THREE.CubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.rig = new THREE.CubeCamera(0.3, 500, this.target); this.rig.layers.set(LAYER.PROBE); for (const c of this.rig.children) c.layers.set(LAYER.PROBE);
     this.rig.coordinateSystem = renderer.coordinateSystem; this.rig.updateCoordinateSystem();
@@ -33,10 +33,11 @@ export class Probe {
 
   update(at: THREE.Vector3, all = false) {
     const r = this.renderer, was = r.getRenderTarget(), tone = r.toneMapping, seen = this.hidden.map((o) => o.visible);
-    if (this.face === 0 || all) { this.rig.position.copy(at); this.rig.updateMatrixWorld(true); this.origin.value.copy(at); }
     for (const o of this.hidden) o.visible = false;
     r.toneMapping = THREE.NoToneMapping;
     for (let i = 0; i < (all ? 6 : this.facesPerFrame); i++) {
+      // Asked at every side, not once a frame: the number of sides a frame changes under load, and then a frame may never begin with the first one.
+      if (this.face === 0 || (all && i === 0)) { this.rig.position.copy(at); this.rig.updateMatrixWorld(true); this.origin.value.copy(at); }
       this.target.texture.generateMipmaps = this.face === 5;
       r.setRenderTarget(this.target, this.face); r.render(this.scene, this.rig.children[this.face] as THREE.Camera);
       this.face = (this.face + 1) % 6;

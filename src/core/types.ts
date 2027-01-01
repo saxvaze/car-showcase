@@ -54,8 +54,10 @@ export interface Part {
  * - FINE: the camera only. Small dressing nobody would miss in a reflection.
  * - PROBE: also drawn into the small live picture that the car's paint reflects, six times a frame.
  *   `mesh.layers.enable(LAYER.PROBE)` on big or shining things only, a handful of draw calls per part.
+ * - CAST: what lamps see when they draw a shadow. `World.clear` puts everything with `castShadow` on it; something
+ *   with many triangles should cast through a stand-in instead, see `cast.ts`.
  */
-export const LAYER = { ALL: 0, FINE: 1, PROBE: 3 } as const;
+export const LAYER = { ALL: 0, FINE: 1, PROBE: 3, CAST: 4 } as const;
 
 /** A real lamp. Hundreds are fine: they are clustered, so a pixel pays only for those that reach it. */
 export interface LampSpec {
@@ -101,6 +103,7 @@ export interface Nature {
   /** Pulls and brakes this many times as hard as the Cadillac. */ pull: number; brake: number;
   /** How much the body squats, dips, leans and floats: 1 is a sofa, 0.3 a sports car. */ soft: number;
   /** Turns of the engine a minute at rest and flat out, and how loud it is (1 is the Cadillac). */ idle: number; full: number; loud: number;
+  /** Recordings of its engine, by name, see `TAPES` in `drive/sound.ts`. Without one, or until it is loaded, the engine is made up. */ tape?: string;
 }
 
 export interface CarState {

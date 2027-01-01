@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { N } from '../../core/bake';
 import { LAYER } from '../../core/types';
+import { caster, hullGeometry, weld, type Hull } from '../../core/cast';
 import { AVENUES, PLAZA, STREETS } from '../plan';
 import type { Prints } from './prints';
 import { Heap, type Shape } from './sculpt';
@@ -25,25 +26,44 @@ export function propsMaterial(prints: Prints, maps: GroundMaps): THREE.MeshStand
 }
 
 /** The street is cut into one piece per crossing, so that what is behind the camera or round the corner costs nothing. */
-export interface Piece { col: number; row: number; main: Heap; fine: Heap; leaves: THREE.Object3D[]; meshes: THREE.Object3D[]; small: THREE.Object3D[] }
+export interface Piece { col: number; row: number; main: Heap; fine: Heap; leaves: THREE.Object3D[]; meshes: THREE.Object3D[]; small: THREE.Object3D[]; /** Throws the shadows, in tiles, so that a lamp draws only what stands near it. */ shade: THREE.Group }
+/** Side of such a tile. */
+export const TILE = 24;
+export const tileOf = (x: number, z: number) => Math.round(x / TILE) * 4096 + Math.round(z / TILE);
 export class Pieces {
   readonly all: Piece[] = [];
-  constructor() { for (let col = 0; col < AVENUES.length; col++) for (let row = 0; row < STREETS.length; row++) this.all.push({ col, row, main: new Heap(), fine: new Heap(), leaves: [], meshes: [], small: [] }); }
+  constructor() { for (let col = 0; col < AVENUES.length; col++) for (let row = 0; row < STREETS.length; row++) this.all.push({ col, row, main: new Heap(), fine: new Heap(), leaves: [], meshes: [], small: [], shade: new THREE.Group() }); }
   static col = (x: number) => Math.min(AVENUES.length - 1, Math.max(0, Math.round((x - AVENUES[0].at) / 120)));
   static row = (z: number) => Math.min(STREETS.length - 1, Math.max(0, Math.round((z - STREETS[0].at) / 120)));
   at(x: number, z: number) { return this.all[Pieces.col(x) * STREETS.length + Pieces.row(z)]; }
+  private hulls = new Map<Shape, Hull>(); private stamps = new Map<Piece, Map<number, { h: Hull; x: number; y: number; z: number; yaw: number; k: number }[]>>();
   /** Stamps a shape. Small things are left out of the mirror and disappear in the distance. */
-  put(s: Shape, x: number, y: number, z: number, yaw = 0, o: { fine?: boolean; k?: number; tint?: number } = {}) { const p = this.at(x, z); (o.fine ? p.fine : p.main).put(s, x, y, z, yaw, o.k ?? 1, o.tint ?? 1); }
+  put(s: Shape, x: number, y: number, z: number, yaw = 0, o: { fine?: boolean; k?: number; tint?: number } = {}) { const p = this.at(x, z); (o.fine ? p.fine : p.main).put(s, x, y, z, yaw, o.k ?? 1, o.tint ?? 1); if (o.fine) return;
+    let h = this.hulls.get(s), tiles = this.stamps.get(p); if (!h) this.hulls.set(s, (h = weld(s.pos, s.idx, 0.025))); if (!tiles) this.stamps.set(p, (tiles = new Map()));
+    const key = tileOf(x, z), list = tiles.get(key), stamp = { h, x, y, z, yaw, k: o.k ?? 1 }; if (list) list.push(stamp); else tiles.set(key, [stamp]);
+  }
 
   build(material: THREE.Material, into: THREE.Object3D) {
     for (const p of this.all) for (const heap of ['main', 'fine'] as const) {
       if (p[heap].empty) continue; const mesh = new THREE.Mesh(p[heap].build(), material); mesh.name = `${heap} ${p.col}${p.row}`; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
-      if (heap === 'main') { mesh.castShadow = true; p.meshes.push(mesh); } else { mesh.layers.set(LAYER.FINE); p.small.push(mesh); } into.add(mesh);
+      if (heap === 'main') { p.meshes.push(mesh); } else { mesh.layers.set(LAYER.FINE); p.small.push(mesh); } into.add(mesh);
     }
+    const dull = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    for (const p of this.all) {
+      p.shade.name = `shade ${p.col}${p.row}`; into.add(p.shade);
+      for (const list of this.stamps.get(p)?.values() ?? []) {
+        const pos = new Float32Array(list.reduce((n, s) => n + s.h.pos.length, 0)), idx = new Uint32Array(list.reduce((n, s) => n + s.h.idx.length, 0)); let a = 0, b = 0;
+        for (const { h, x, y, z, yaw, k } of list) { const c = Math.cos(yaw) * k, d = Math.sin(yaw) * k, from = a / 3; for (let i = 0; i < h.pos.length; i += 3) { const px = h.pos[i], pz = h.pos[i + 2]; pos[a++] = x + px * c + pz * d; pos[a++] = y + h.pos[i + 1] * k; pos[a++] = z + pz * c - px * d; } for (const i of h.idx) idx[b++] = from + i; }
+        if (b) { const mesh = caster(hullGeometry({ pos, idx }), dull); mesh.name = 'shade'; mesh.matrixAutoUpdate = false; p.shade.add(mesh); }
+      }
+    }
+    this.hulls.clear(); this.stamps.clear();
   }
   /** What is far off is left out of the mirror; its lamps and windows are what one sees there. Down in a street one sees along it and along the avenue; what is round the corner is behind houses, except across the Square. From above one sees everything. */
-  see(eye: THREE.Vector3) {
+  see(eye: THREE.Vector3, focus: THREE.Vector3) {
     const c = Pieces.col(eye.x), r = Pieces.row(eye.z), high = eye.y > 16;
+    // Shadows belong to the car, not to the eye: no lamp that throws one reaches further from it than this.
+    for (const p of this.all) p.shade.visible = Math.abs(focus.x - AVENUES[p.col].at) < 140 && Math.abs(focus.z - STREETS[p.row].at) < 140;
     for (const p of this.all) { const dc = Math.abs(p.col - c), dr = Math.abs(p.row - r), mx = (AVENUES[p.col].at + AVENUES[c].at) / 2, mz = (STREETS[p.row].at + STREETS[r].at) / 2, on = high || dc === 0 || dr === 0 || (dc === 1 && dr === 1 && mx > PLAZA.kerb.x0 && mx < PLAZA.kerb.x1 && mz > PLAZA.kerb.z0 && mz < PLAZA.kerb.z1), far = Math.hypot(Math.max(0, Math.abs(eye.x - AVENUES[p.col].at) - 60), Math.max(0, Math.abs(eye.z - STREETS[p.row].at) - 60)); for (const m of p.meshes) { m.visible = on; m.layers.set(far > 110 ? LAYER.FINE : LAYER.ALL); } for (const m of p.leaves as THREE.Mesh[]) { m.visible = on; m.layers.set(far > 45 ? LAYER.FINE : LAYER.ALL); const n = m.geometry.index!.count; m.geometry.setDrawRange(0, far > 45 ? Math.ceil(n / 12) * 6 : n); } for (const m of p.small) m.visible = on && far < 42; }
   }
 }

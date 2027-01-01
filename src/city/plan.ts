@@ -195,7 +195,10 @@ for (const st of STREETS) for (let i = 0; i < 3; i++) for (const side of [-1, 1]
 
 // ---- where the tarmac ends ----
 
-/** Signed distance to a box with round corners, and which way is out. */
+const KERBED = BLOCKS.filter((b) => b.kind === 'lots' || b.kind === 'plaza').map((b) => b.kerb);
+/** Signed distance to a box with round corners. */
+function gap(r: Rect, x: number, z: number, round: number) { const qx = Math.abs(x - (r.x0 + r.x1) / 2) - (r.x1 - r.x0) / 2 + round, qz = Math.abs(z - (r.z0 + r.z1) / 2) - (r.z1 - r.z0) / 2 + round; return (qx > 0 && qz > 0 ? Math.sqrt(qx * qx + qz * qz) : Math.max(qx, qz)) - round; }
+/** The same, and which way is out. */
 function away(r: Rect, x: number, z: number, round: number) {
   const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, hx = (r.x1 - r.x0) / 2 - round, hz = (r.z1 - r.z0) / 2 - round, dx = x - cx, dz = z - cz, qx = Math.abs(dx) - hx, qz = Math.abs(dz) - hz, sx = Math.sign(dx) || 1, sz = Math.sign(dz) || 1;
   if (qx > 0 && qz > 0) { const l = Math.hypot(qx, qz); return { d: l - round, nx: (sx * qx) / l, nz: (sz * qz) / l }; }
@@ -206,10 +209,9 @@ function away(r: Rect, x: number, z: number, round: number) {
  * onto the road. Nothing drives past a kerb, which also keeps the car away from everybody walking.
  */
 export function kerbAt(x: number, z: number): { d: number; nx: number; nz: number } {
-  let best = { d: Infinity, nx: 0, nz: 0 };
-  for (const b of BLOCKS) {
-    if (b.kind === 'lots' || b.kind === 'plaza') { const a = away(b.kerb, x, z, CORNER); if (a.d < best.d) best = a; }
-  }
+  // People and cars ask this hundreds of times a frame: look for the nearest block first, and make one answer only.
+  let near = KERBED[0], least = Infinity; for (const k of KERBED) { const d = gap(k, x, z, CORNER); if (d < least) { least = d; near = k; } }
+  let best = away(near, x, z, CORNER);
   const { x0, x1, z0, z1 } = BOUNDS;
   if (x - x0 < best.d) best = { d: x - x0, nx: 1, nz: 0 };
   if (x1 - x < best.d) best = { d: x1 - x, nx: -1, nz: 0 };
