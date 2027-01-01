@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { AVENUES, BLOCKS, CORNER, KERB, LAMPS, LOTS, START, STREETS, TOUR } from '../city/plan';
 import type { Controls, Fleet, Frame, Obstacle } from '../core/types';
+import { DESIGNS } from '../car';
 import { PlayerCamera, type CameraMode } from '../drive/cameras';
 import { Drive } from '../drive/car';
 import { Input } from '../drive/input';
@@ -57,7 +58,7 @@ const page: LabPage = (engine) => {
     person(x: number, z: number) { people.push({ x, z, yaw: 0, halfW: 0.28, halfL: 0.28, speed: 0 }); post.position.set(x, 0.88, z); post.visible = true; }, view(m: CameraMode) { while (cam.mode !== m) cam.next(); },
     /** Runs on without drawing, then draws a few frames so that the picture has settled. */
     async run(seconds: number, hands: Controls | 'pilot' | null = 'pilot', draw = 14) { lab.held = true; api.film = hands === 'pilot'; api.hands = hands === 'pilot' ? null : hands; for (let i = 0; i < Math.round(seconds * 60); i++) { turn(1 / 60); world.update(1 / 60); } for (let i = 0; i < draw; i++) { lab.step(1 / 60); await new Promise((r) => requestAnimationFrame(r)); } const s = drive.state; return { x: +s.position.x.toFixed(1), z: +s.position.z.toFixed(1), kmh: +(s.speed * 3.6).toFixed(1), steer: +s.steer.toFixed(2), pitch: +s.pitch.toFixed(4), roll: +s.roll.toFixed(4), why: pilot.reason }; },
-    sound: (volume?: number, tape?: boolean) => measure(volume, tape) };
+    sound: (volume?: number, tape?: boolean, car?: string) => measure(volume, tape, car) };
   const turn = (dt: number) => { drive.step(dt, api.hands ?? (api.film ? pilot.controls(drive.state, f) : input.controls()), f.vehicles, f.walkers); f.car = drive.state; f.focus.copy(drive.state.position); car.pose(drive); if (!api.free) cam.update(dt, drive.state, world.camera, f); };
   input.on('camera', () => cam.next()).on('cinema', () => { api.film = !api.film; }); lab.onFrame = (dt) => turn(dt);
   Object.assign(window, { D: api }); return lab;
@@ -67,8 +68,9 @@ export default page;
 // ---- the ears ----
 
 /** Drives a little story into an offline context and measures what comes out, because nobody can listen here. */
-async function measure(volume = 0.7, tape = true) {
-  const rate = 44100, long = 50, ctx = new OfflineAudioContext(2, rate * long, rate), sound = new Sound(ctx), d = new Drive(HERO, tape ? { tape: 'cadillac' } : {}); sound.volume = volume; if (tape) await sound.load('cadillac'); d.reset(START.x, START.z, 0);
+async function measure(volume = 0.7, tape = true, car = 'cadillac-59') {
+  const own = { ...DESIGNS.find((d) => d.id === car)?.nature }; if (!tape) delete own.tape;
+  const rate = 44100, long = 50, ctx = new OfflineAudioContext(2, rate * long, rate), sound = new Sound(ctx), d = new Drive(HERO, own); sound.volume = volume; if (own.tape) await sound.load(own.tape); d.reset(START.x, START.z, 0);
   const f = { dt: 1 / 60, t: 0, eye: new THREE.Vector3(), focus: new THREE.Vector3(), car: d.state, vehicles: [], walkers: [] } as unknown as Frame, off: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }, at = (t: number): Controls => (t < 5 ? { ...off, brake: 0.4 } : t < 14 ? { ...off, throttle: 1 } : t < 20 ? { ...off, throttle: 0.3 } : t < 26 ? off : t < 31 ? { ...off, brake: 0.45 } : { ...off, brake: 0.4 });
   const said = { horn: false, flash: 0 }, story: [string, number, number][] = [['idle', 2, 5], ['pulling away', 6, 11], ['full cruise', 12, 14], ['steady', 16, 20], ['overrun', 20.3, 23], ['braking', 26, 28], ['standing', 32, 34.8], ['horn', 35.2, 36.3], ['shutters', 38, 39.5], ['train', 42, 48]];
   for (let i = 1; i < long * 60; i++) { const t = i / 60; void ctx.suspend(t).then(() => { f.t = t; d.step(1 / 60, at(t), [], []); f.eye.copy(d.state.position).add(new THREE.Vector3(0, 1.7, 6.5)); if (t > 41) { d.state.position.x = -178; } const info: Heard = { train: { z: (45 - t) * 20 + d.state.position.z, on: t > 41 }, left: t > 32 && t < 34.5 }; sound.update(1 / 60, d.state, f, info);

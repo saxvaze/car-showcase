@@ -16,21 +16,31 @@ const BANK = [0, 1, 1, 0, 1, 0, 0, 1], EACH = [1, 0.72, 1.12, 0.9, 0.66, 1.18, 0
 /**
  * Recorded engines (`public/sound`, where they come from: docs/sounds.md). Each has three loops: at rest, rolling, pulling.
  * `long` is the loop in seconds; the files hold a little more on both sides, because an mp3 begins with a silence of its own.
- * `pitch` is how fast a loop has to run at rest to have its strongest note at 91 Hz. All three share it, so that they stay in tune
- * while one fades into another.
+ * `pitch` is how fast a loop has to run at rest to have its strongest note where the engine has it: 91 Hz in the Cadillac, 72 in the
+ * Cobra. All three loops of one engine share it, so that they stay in tune while one fades into another.
  */
-const TAPES: Record<string, Record<'idle' | 'cruise' | 'load', { long: number; pitch: number }>> = { cadillac: { idle: { long: 9.175, pitch: 0.8 }, cruise: { long: 9.2287, pitch: 0.955 }, load: { long: 9.3909, pitch: 0.757 } } };
+export const TAPES: Record<string, Record<Part, { long: number; pitch: number }> & { pipe: Pipe }> = {
+  cadillac: { idle: { long: 9.175, pitch: 0.8 }, cruise: { long: 9.2287, pitch: 0.955 }, load: { long: 9.3909, pitch: 0.757 }, pipe: { deep: [74, 0], body: [215, 5], bite: [480, 8], grit: 1, open: [900, 900], loud: 0.215, rest: 1, stretch: 0.4, kick: 0 } },
+  cobra: { idle: { long: 8.1915, pitch: 0.64 }, cruise: { long: 9.1612, pitch: 0.636 }, load: { long: 8.4311, pitch: 0.62 }, pipe: { deep: [72, 7], body: [140, 3], bite: [520, 7], grit: 1.7, open: [620, 2800], loud: 0.15, rest: 0.42, stretch: 0.34, kick: 0.25 } },
+};
+/**
+ * The exhaust a recording is played through. Small loudspeakers cannot play its deepest notes, so the ones above are lifted ([Hz, dB])
+ * and warmed (`grit`). `open` is how bright it is at rest and flat out, `rest` how loud
+ * the loop at rest is among the three, `stretch` how far the pitch follows the turns, `kick` how much it swells when the pedal goes down.
+ */
+interface Pipe { deep: [number, number]; body: [number, number]; bite: [number, number]; grit: number; open: [number, number]; loud: number; rest: number; stretch: number; kick: number }
 const LEAD = 0.25;
-interface Reel { idle: Strand; cruise: Strand; load: Strand }
+type Part = 'idle' | 'cruise' | 'load';
+interface Reel extends Record<Part, Strand> { pipe: Pipe; open: BiquadFilterNode; out: GainNode }
 interface Strand { from: AudioBufferSourceNode; gain: GainNode; pitch: number }
 
 /**
- * Everything one hears, made from noise and arithmetic, except for the recorded engine of the Cadillac. Loops are written once; after that only volumes, pitches and
+ * Everything one hears, made from noise and arithmetic, except for the recorded engines. Loops are written once; after that only volumes, pitches and
  * filters are moved. Give it an OfflineAudioContext to measure it.
  */
 export class Sound {
   private ctx: BaseAudioContext | null; private level = 0.7; private made: ReturnType<Sound['build']> | null = null;
-  private r = rng(1959); private heard = 0; private eye: At = { x: 0, y: 0, z: 0 }; private yaw = 0; private tick = false; private siren = 38; private clicks = 0; private last = { heave: 0, rise: 0, thud: 0, throttle: 0, rpm: 0 }; private sigh = 0; private blow: { stop(): void } | null = null; private watch = 0;
+  private r = rng(1959); private heard = 0; private eye: At = { x: 0, y: 0, z: 0 }; private yaw = 0; private tick = false; private siren = 38; private clicks = 0; private last = { heave: 0, rise: 0, thud: 0, throttle: 0, rpm: 0 }; private sigh = 0; private push = 0; private blow: { stop(): void } | null = null; private watch = 0;
   private reels = new Map<string, Reel | null>();
 
   constructor(ctx?: BaseAudioContext) { this.ctx = ctx ?? null; if (ctx) this.made = this.build(ctx); }
@@ -46,11 +56,14 @@ export class Sound {
   async load(name: string) {
     const c = this.ctx, m = this.made, tape = TAPES[name]; if (!c || !m || !tape || this.reels.has(name)) return; this.reels.set(name, null);
     try {
-      const strand = async (part: keyof Reel): Promise<Strand> => {
+      const { pipe } = tape, into = m.filter('highpass', 36, 0.7), grit = m.gain(pipe.grit), warm = c.createWaveShaper(), open = m.filter('lowpass', pipe.open[0], 0.5), out = m.gain(0); warm.curve = m.warm.curve;
+      const strand = async (part: Part): Promise<Strand> => {
         const answer = await fetch(`${import.meta.env.BASE_URL}sound/${name}-${part}.mp3`); if (!answer.ok) throw new Error(String(answer.status)); const from = c.createBufferSource(), gain = m.gain(0), { long, pitch } = tape[part];
-        from.buffer = await c.decodeAudioData(await answer.arrayBuffer()); from.loop = true; from.loopStart = LEAD; from.loopEnd = LEAD + long; from.playbackRate.value = pitch; m.chain(from, gain, m.reel); return { from, gain, pitch };
+        from.buffer = await c.decodeAudioData(await answer.arrayBuffer()); from.loop = true; from.loopStart = LEAD; from.loopEnd = LEAD + long; from.playbackRate.value = pitch; m.chain(from, gain, into); return { from, gain, pitch };
       };
-      const [idle, cruise, load] = await Promise.all([strand('idle'), strand('cruise'), strand('load')]); if (this.made !== m) return; for (const s of [idle, cruise, load]) s.from.start(0, LEAD); this.reels.set(name, { idle, cruise, load });
+      const [idle, cruise, load] = await Promise.all([strand('idle'), strand('cruise'), strand('load')]); if (this.made !== m) return;
+      m.chain(into, m.filter('peaking', pipe.deep[0], 1, pipe.deep[1]), m.filter('peaking', pipe.body[0], 1.1, pipe.body[1]), m.filter('peaking', pipe.bite[0], 0.9, pipe.bite[1]), grit, warm, open, out, m.scene); m.wet(out, 0.3);
+      for (const s of [idle, cruise, load]) s.from.start(0, LEAD); this.reels.set(name, { idle, cruise, load, pipe, open, out });
     } catch { /* keeps the made-up one */ }
   }
 
@@ -101,8 +114,6 @@ export class Sound {
     // The V8: two loops, one easy, one working, through the same long exhaust.
     const soft = play(this.engine(c, false)), hard = play(this.engine(c, true)), softG = gain(0.5), hardG = gain(0), warm = c.createWaveShaper(), open = filter('lowpass', 480, 0.5), v8 = gain(0); { const k = new Float32Array(1025); for (let i = 0; i < 1025; i++) k[i] = Math.tanh(((i - 512) / 512) * 1.7) / Math.tanh(1.7); warm.curve = k; }
     soft.connect(softG); hard.connect(hardG); const pipe = filter('highpass', 46, 0.8); softG.connect(pipe); hardG.connect(pipe); chain(pipe, filter('peaking', 74, 1.8, 7), filter('peaking', 122, 2, 3), filter('peaking', 340, 1.4, 5), warm, open, v8, scene); wet(v8, 0.32);
-    // A recorded engine has its own exhaust. Small loudspeakers cannot play its deepest notes, so the ones above are lifted and warmed.
-    const reel = filter('highpass', 36, 0.7), reelWarm = c.createWaveShaper(), reelOpen = filter('lowpass', 900, 0.5), reelV8 = gain(0); reelWarm.curve = warm.curve; chain(reel, filter('peaking', 215, 1.1, 5), filter('peaking', 480, 0.9, 8), reelWarm, reelOpen, reelV8, scene); wet(reelV8, 0.3);
     const pink = this.noise(c, 5.3), brown = this.noise(c, 7.1, true), strand = (b: AudioBuffer, rate: number, ...f: AudioNode[]) => { const g = gain(); chain(play(b, rate), ...f, g, scene); return g; };
     const sigh = strand(pink, 0.9, filter('bandpass', 420, 0.8), filter('lowpass', 900)), intake = strand(pink, 1.1, filter('bandpass', 260, 0.9));
     // Rubber on wet tarmac: a body, a hiss with its edge taken off, and the floor of the car humming along.
@@ -117,7 +128,7 @@ export class Sound {
 
     const wave = c.createPeriodicWave(new Float32Array(14), new Float32Array([0, 0.34, 0.66, 1, 0.92, 0.7, 0.52, 0.38, 0.26, 0.17, 0.11, 0.07, 0.04, 0.02]));
     return {
-      master, scene, send, soft, hard, softG, hardG, open, v8, reel, reelOpen, reelV8, sigh, intake, tyre, hiss, hissF, floor, wind, far, hum, pass, passP, rail, railP, railF, wave, gain, filter, chain, wet,
+      master, scene, send, soft, hard, softG, hardG, open, v8, warm, sigh, intake, tyre, hiss, hissF, floor, wind, far, hum, pass, passP, rail, railP, railF, wave, gain, filter, chain, wet,
       relay: this.hit(c, 0.05, (t, w) => Math.sin(2 * Math.PI * 940 * t) * Math.exp(-t / 0.004) + 0.5 * Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t / 0.011) + 0.35 * w * Math.exp(-t / 0.0015)),
       thud: this.hit(c, 0.3, (t, w) => Math.sin(2 * Math.PI * (46 * t + 0.9 * (1 - Math.exp(-t / 0.03)))) * Math.exp(-t / 0.07) + 0.12 * w * Math.exp(-t / 0.018)),
       snap: this.hit(c, 0.14, (t, w) => w * (Math.exp(-t / 0.0035) + (t > 0.062 ? 0.75 * Math.exp(-(t - 0.062) / 0.005) : 0)) + 0.3 * Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-t / 0.006)),
@@ -134,7 +145,8 @@ export class Sound {
     // Engine. At idle it never quite settles.
     const lope = (Math.sin(t * 5.1) * 0.5 + Math.sin(t * 8.3 + 1) * 0.3 + Math.sin(t * 2.2) * 0.4) * (1 - smooth(0.02, 0.18, s.rpm)), own = s.nature ?? NATURE, rate = (own.idle + (own.full - own.idle) * s.rpm + lope * 11) / REV; set(m.soft.playbackRate, rate, 0.03); set(m.hard.playbackRate, rate, 0.03);
     set(m.softG.gain, 0.62 - 0.32 * load); set(m.hardG.gain, 0.06 + 0.62 * load); set(m.open.frequency, 330 + 620 * load + 620 * s.rpm, 0.07); const tape = own.tape ? this.reels.get(own.tape) : null, power = own.loud * (0.62 + 0.42 * load + 0.2 * s.rpm + lope * 0.05); if (tape === undefined) void this.load(own.tape!);
-    set(m.v8.gain, tape ? 0 : 0.26 * power, tape ? 0.4 : 0.05); set(m.reelV8.gain, tape ? 0.215 * power : 0); if (tape) this.turn(tape, set, rate * REV / own.idle, s.rpm, load); set(m.intake.gain, 0.05 * load * (0.3 + s.rpm));
+    set(m.v8.gain, tape ? 0 : 0.26 * power, tape ? 0.4 : 0.05); for (const r of this.reels.values()) if (r && r !== tape) set(r.out.gain, 0);
+    if (load > last.throttle) this.push = Math.min(1, this.push + (load - last.throttle) * 1.6); this.push *= Math.exp(-dt / 0.7); if (tape) { set(tape.out.gain, tape.pipe.loud * power * (1 + tape.pipe.kick * this.push)); this.turn(tape, set, rate * REV / own.idle, s.rpm, load); } set(m.intake.gain, 0.05 * load * (0.3 + s.rpm));
     // Foot off the pedal: the exhaust breathes out.
     if (last.throttle - load > 0.002 && s.rpm > 0.15) this.sigh = Math.min(1, this.sigh + (last.throttle - load) * 2.2); this.sigh *= Math.exp(-dt / 0.55); set(m.sigh.gain, 0.16 * this.sigh * (0.4 + s.rpm)); last.throttle = load;
 
@@ -156,8 +168,9 @@ export class Sound {
 
   /** Three recordings become one engine. Real pitch rises with the turns; tape stretched that far would squeak, so here it rises less: not quite twofold from rest to flat out, where the strongest note is the real beat of the cylinders. */
   private turn(tape: Reel, set: (p: AudioParam, v: number, slow?: number) => void, turns: number, rpm: number, load: number) {
-    const pitch = Math.pow(Math.max(0.5, turns), 0.4), rolling = smooth(0.03, 0.3, rpm), pull = load * (0.45 + 0.55 * rolling); for (const s of [tape.idle, tape.cruise, tape.load]) set(s.from.playbackRate, pitch * s.pitch, 0.04);
-    set(tape.idle.gain.gain, Math.sqrt(1 - rolling) * (1 - 0.35 * pull), 0.09); set(tape.cruise.gain.gain, Math.sqrt(rolling) * (1 - 0.6 * pull), 0.09); set(tape.load.gain.gain, 0.95 * Math.sqrt(pull), 0.07);
+    const pitch = Math.pow(Math.max(0.5, turns), tape.pipe.stretch), rolling = smooth(0.03, 0.3, rpm), pull = load * (0.45 + 0.55 * rolling); for (const s of [tape.idle, tape.cruise, tape.load]) set(s.from.playbackRate, pitch * s.pitch, 0.04);
+    set(tape.idle.gain.gain, tape.pipe.rest * Math.sqrt(1 - rolling) * (1 - 0.35 * pull), 0.09); set(tape.cruise.gain.gain, Math.sqrt(rolling) * (1 - 0.6 * pull), 0.09); set(tape.load.gain.gain, 0.95 * Math.sqrt(pull), 0.07);
+    const [shut, wide] = tape.pipe.open; set(tape.open.frequency, shut + (wide - shut) * Math.min(1, 0.65 * load + 0.25 * rpm + 0.3 * tape.pipe.kick * this.push), 0.08);
   }
 
   /** -1 left to 1 right of the way the car faces. */

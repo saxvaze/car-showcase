@@ -2,7 +2,7 @@
 
 A slow drive through a city that is still awake. Pick a car in the garage, pick a city, and cruise. There is nothing to win: it is here to look good in a browser.
 
-Everything you see and hear is made in code: no models or textures are loaded, and only one sound: the engine of the Cadillac, three loops made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture file, `public/midnight.jpg`, was taken in the game itself.
+Everything you see and hear is made in code: no models or textures are loaded, and only two sounds: the engines of the two cars, three loops each, made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture file, `public/midnight.jpg`, was taken in the game itself.
 
 ```bash
 npm install
