@@ -24,7 +24,7 @@ export function nextStop(stops: Stop[], from: number, way: Way): number {
 }
 
 /** The dial goes a little further than the car does. */
-export const DIAL = { from: 0, to: 70, every: 10 };
+export const DIAL = { from: 0, to: 160, every: 20, fine: 4 };
 /** Where the needle stands on the ribbon, 0..1. */
 export const needleAt = (kmh: number) => Math.min(1, Math.max(0, (Math.abs(kmh) - DIAL.from) / (DIAL.to - DIAL.from)));
 
@@ -52,11 +52,11 @@ export class Quiet {
 export interface Tip { keys: string[]; label: string; codes: string[] }
 export const TIPS: Tip[] = [
   { keys: ['W', 'A', 'S', 'D'], label: 'Drive', codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] },
-  { keys: ['C'], label: 'Camera', codes: ['KeyC'] }, { keys: ['K'], label: 'Cinema', codes: ['KeyK'] }, { keys: ['P'], label: 'Photo', codes: ['KeyP'] },
-  { keys: ['L'], label: 'Lights', codes: ['KeyL'] }, { keys: ['H'], label: 'Horn', codes: ['KeyH'] }, { keys: ['Esc'], label: 'Menu', codes: ['Escape'] },
+  { keys: ['Space'], label: 'Handbrake', codes: ['Space'] }, { keys: ['C'], label: 'Camera', codes: ['KeyC'] }, { keys: ['K'], label: 'Cinema', codes: ['KeyK'] }, { keys: ['P'], label: 'Photo', codes: ['KeyP'] },
+  { keys: ['L'], label: 'Lights', codes: ['KeyL'] }, { keys: ['H'], label: 'Horn', codes: ['KeyH'] }, { keys: ['R'], label: 'Back on the road', codes: ['KeyR'] }, { keys: ['Esc'], label: 'Menu', codes: ['Escape'] },
 ];
 /** The whole list, for the menu. */
-export const KEYS: [keys: string[], label: string][] = [[['W', 'A', 'S', 'D'], 'Drive'], [['Space'], 'Handbrake'], [['C'], 'Next camera'], [['K'], 'Cinema, it drives itself'], [['P'], 'Photo'], [['L'], 'Lights'], [['H'], 'Horn'], [['Esc'], 'Menu']];
+export const KEYS: [keys: string[], label: string][] = [[['W', 'A', 'S', 'D'], 'Drive'], [['Space'], 'Handbrake, brings the tail round'], [['W', 'Space'], 'Spin the wheels'], [['C'], 'Next camera'], [['K'], 'Cinema, it drives itself'], [['P'], 'Photo'], [['L'], 'Lights'], [['H'], 'Horn'], [['R'], 'Back on the road'], [['Esc'], 'Menu']];
 
 /** Key hints leave one by one: each after its first use, all of them after a while. */
 export class Tips {

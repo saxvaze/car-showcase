@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Input, stick, type Action } from '../src/drive/input';
 import { KEYS, TIPS } from '../src/ui/rules';
 
-const ACTIONS: Action[] = ['camera', 'cinema', 'photo', 'lights', 'horn', 'menu'];
+const ACTIONS: Action[] = ['camera', 'cinema', 'photo', 'lights', 'horn', 'road', 'menu'];
 /** What the car or the app does with a key: names of actions, or what the driver asks for. */
 function answers(code: string): string[] {
   const t = new EventTarget(), i = new Input(t), heard: string[] = []; for (const a of ACTIONS) i.on(a, (down) => { if (down) heard.push(a); });
@@ -12,7 +12,7 @@ const codeOf = (cap: string) => (cap === 'Space' ? 'Space' : cap === 'Esc' ? 'Es
 
 describe('the keys the screen promises', () => {
   it('do what is written beside them', () => {
-    const want: Record<string, string[]> = { Drive: ['go', 'left', 'stop', 'right'], Handbrake: ['hold'], 'Next camera': ['camera'], 'Cinema, it drives itself': ['cinema'], Photo: ['photo'], Lights: ['lights'], Horn: ['horn'], Menu: ['menu'] };
+    const want: Record<string, string[]> = { Drive: ['go', 'left', 'stop', 'right'], 'Handbrake, brings the tail round': ['hold'], 'Spin the wheels': ['go', 'hold'], 'Back on the road': ['road'], 'Next camera': ['camera'], 'Cinema, it drives itself': ['cinema'], Photo: ['photo'], Lights: ['lights'], Horn: ['horn'], Menu: ['menu'] };
     expect(KEYS.map(([, label]) => label).sort()).toEqual(Object.keys(want).sort()); for (const [caps, label] of KEYS) expect(caps.flatMap((k) => answers(codeOf(k))), label).toEqual(want[label]);
   });
   it('are all heard, and a hint goes away for every key that does its job', () => { for (const t of TIPS) for (const code of t.codes) expect(answers(code), code).toHaveLength(1); for (const t of TIPS) for (const cap of t.keys) expect(t.codes).toContain(codeOf(cap)); });
@@ -26,7 +26,7 @@ describe('a gamepad', () => {
     const buttons = Array.from({ length: 17 }, () => ({ value: 0 })), pad = { connected: true, mapping: 'standard', axes: [0, 0], buttons }; vi.stubGlobal('navigator', { getGamepads: () => [null, pad] });
     const i = new Input(null), heard: string[] = []; for (const a of ACTIONS) i.on(a, (down) => heard.push(a + (down ? '' : ' off')));
     buttons[7].value = 0.6; pad.axes[0] = -1; let c = i.controls(); expect(c.throttle).toBe(0.6); expect(c.steer).toBeCloseTo(1, 9); pad.axes[0] = 1; expect(i.controls().steer).toBeCloseTo(-1, 9);
-    buttons[3].value = 1; i.controls(); i.controls(); buttons[3].value = 0; i.controls(); buttons[10].value = 1; i.controls(); buttons[10].value = 0; i.controls(); expect(heard).toEqual(['camera', 'horn', 'horn off']);
+    buttons[3].value = 1; i.controls(); i.controls(); buttons[3].value = 0; i.controls(); buttons[10].value = 1; i.controls(); buttons[10].value = 0; i.controls(); buttons[1].value = 1; i.controls(); buttons[1].value = 0; i.controls(); expect(heard).toEqual(['camera', 'horn', 'horn off', 'road']);
     i.enabled = false; c = i.controls(); expect([c.throttle, c.steer]).toEqual([0, 0]);
   });
 });

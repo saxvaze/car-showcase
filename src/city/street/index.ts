@@ -7,7 +7,7 @@ import { AVENUES, BLOCKS, KERB, LAMPS, NODES, STREETS } from '../plan';
 import { halos, Steam, type Halo } from './air';
 import { avenueLamp, furniture, lensSpots, oldLamp, scaffold, shelter, signalPost } from './furniture';
 import { createGround } from './ground';
-import { headOf, isLow, paveY, POSTS, SCAFFOLDS, THINGS, TREES, VENTS } from './layout';
+import { headOf, isLow, paveY, POSTS, SCAFFOLDS, THIN, THINGS, TREES, VENTS } from './layout';
 import { createPlaza } from './plaza';
 import { makePrints } from './prints';
 import { Pieces, propsMaterial } from './props';
@@ -17,6 +17,7 @@ import { Heap, sculpt, type Shape } from './sculpt';
 import { KINDS, lensOn } from './signals';
 import { groundMaps } from './tar';
 import { Trees } from './trees';
+import { Topple } from './topple';
 const { attribute, int, ivec2, mix, float, texture, textureLoad, uv, vec3, vec4 } = TSL as any;
 
 /** The L, so that the sound can follow it: `z` is the middle of the train, `on` whether any of it is on the map. */
@@ -56,12 +57,12 @@ export async function createStreet(kit: Kit): Promise<Part> {
   await breathe();
 
   // ---- everything on the pavement ----
-  const things = furniture(at), glass = new Heap(), small = new Set(['hydrant', 'meter', 'news', 'rack', 'callbox', 'regs', 'bags', 'cone', 'bin', 'bollard', 'guard']); let poster = 0;
+  const things = furniture(at), glass = new Heap(), small = new Set(['hydrant', 'meter', 'news', 'rack', 'callbox', 'regs', 'bags', 'cone', 'bin', 'bollard', 'guard']), topple = new Topple(); let poster = 0;
   for (const t of THINGS) {
     const y = KERB, near = (dx: number, dz: number) => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw); return [t.x + dx * c + dz * s, t.z + dz * c - dx * s] as const; };
     if (t.kind === 'tree') { trees.put(pieces, t.x, y, t.z, t.seed); if (Math.abs(t.z - STREETS[4].at) < 9) pieces.put(things.guard[0], t.x, y, t.z, t.yaw, { fine: true }); continue; }
     if (t.kind === 'shelter') { const s = shelter(at, poster++), [px, pz] = near(3.1, 0), [qx, qz] = near(0.8, 0); pieces.put(s.frame, t.x, y, t.z, t.yaw); glass.put(s.glass, t.x, y, t.z, t.yaw); kit.lamps.add({ at: [px, 1.5, pz], color: '#ffe3bd', power: 7, reach: 10 }); kit.lamps.add({ at: [qx, 1.4, qz], color: '#ffe3bd', power: 6, reach: 6 }); continue; }
-    const kinds = things[t.kind]; pieces.put(kinds[t.seed % kinds.length], t.x, y, t.z, t.yaw + (t.kind === 'cone' ? t.seed : t.kind === 'barrier' ? 0.1 * Math.sin(t.seed) : 0), { fine: small.has(t.kind) });
+    const kinds = things[t.kind], place = pieces.put(kinds[t.seed % kinds.length], t.x, y, t.z, t.yaw + (t.kind === 'cone' ? t.seed : t.kind === 'barrier' ? 0.1 * Math.sin(t.seed) : 0), { fine: small.has(t.kind) }); if (place && THIN[t.kind]) topple.add(t, place);
     if (t.kind === 'cart') { const [lx, lz] = near(0.46, -0.9); kit.lamps.add({ at: [lx, 1.75, lz], color: '#ffbf72', power: 48, reach: 9 }); const [mx, mz] = near(0.2, 1.0); kit.lamps.add({ at: [mx, 2, mz], color: '#ffbf72', power: 36, reach: 8 }); halo.push({ x: lx, y: 1.75, z: lz, size: 1.1, color: color('#ffb060', 0.35) }); const [sx, sz] = near(-0.55, 0); vents.push({ x: sx, y: 1.7, z: sz, strength: 0.28, seed: t.seed }); }
     if (t.kind === 'barrier') halo.push({ x: near(0.75, 0)[0], y: 1.45, z: near(0.75, 0)[1], size: 0.7, color: color('#ff9a20', 0.5) });
   }
@@ -89,7 +90,7 @@ export async function createStreet(kit: Kit): Promise<Part> {
       shown = tick; for (const [i, n] of NODES.entries()) for (let k = 0; k < KINDS; k++) state[k * NODES.length + i] = lensOn(k, n, f.t) * 255; board.needsUpdate = true;
       signalLamps.forEach((l, i) => { const o = l.av ? 0 : 3, k = state[(o + 2) * NODES.length + l.node] ? 'green' : state[(o + 1) * NODES.length + l.node] ? 'amber' : 'red'; if (last[i] !== k) { last[i] = k; l.light.color.copy(hues[k]); } });
     }
-    rail.update(f, train); pieces.see(f.eye, f.focus); vapour.update(f);
+    topple.update(f.dt); rail.update(f, train); pieces.see(f.eye, f.focus); vapour.update(f);
   };
   return { object, bounce, update };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AVENUES, START, STREETS } from '../src/city/plan';
-import { HERO } from '../src/drive/shape';
+import { boxKerb, HERO } from '../src/drive/shape';
 
 /** The app without a graphics chip: which screen follows which, what is remembered, what happens when something fails. The pictures are stood in for. */
 const stage = vi.hoisted(() => ({ said: [] as string[], on: {} as Record<string, (v?: unknown) => void>, quality: '', settings: {} as Record<string, unknown>, paints: [] as string[], cityPaints: [] as string[], built: 0, breaks: '' }));
@@ -10,7 +10,7 @@ vi.mock('../src/ui', () => ({ Ui: class { constructor(_: unknown, __: unknown, o
 vi.mock('../src/car', () => { const model = { root: new THREE.Object3D(), anchors: {}, setPaint: (id: string) => stage.paints.push(id), pose() {}, setLights() {} }, paints = ['ruby', 'black', 'emerald'].map((id) => ({ id, name: id, swatch: '#000' })); return { CATEGORIES: [], CARS: [{ id: 'one', category: 'x', paints, build: async () => model }] }; });
 const world = () => ({ kit: {}, camera: new THREE.PerspectiveCamera(), mirror: { scale: 1 }, view: { u: { fade: { value: 0 } }, look: { motionBlur: 1, focus: { at: 12, range: 40, size: 0 } } }, frame: { t: 0, dt: 0, focus: new THREE.Vector3(), eye: new THREE.Vector3(), car: null, vehicles: [], walkers: [] }, prepare: async () => {}, update() {}, render() {} });
 vi.mock('../src/garage', () => ({ createGarage: async () => { if (stage.breaks === 'garage') throw new Error('no garage'); return { world: world(), yaw: 0, setCar() {}, reveal() {}, update() {} }; } }));
-vi.mock('../src/city', () => ({ createCity: async (_: unknown, entry: unknown, paint: string) => { if (stage.breaks === 'city') throw new Error('no city'); stage.built++; stage.cityPaints.push(paint); const car = { root: new THREE.Object3D(), anchors: {}, setPaint: (id: string) => stage.cityPaints.push(id), pose() {}, setLights() {} }; return { world: world(), car, entry: Object.assign(entry as object, { size: HERO }), lights: { update() {} }, people: {}, train: { z: 0, on: false }, setCar: async (_e: unknown, id: string) => { stage.cityPaints.push(id); } }; } }));
+vi.mock('../src/city', () => ({ createCity: async (_: unknown, entry: unknown, paint: string) => { if (stage.breaks === 'city') throw new Error('no city'); stage.built++; stage.cityPaints.push(paint); const car = { root: new THREE.Object3D(), anchors: {}, setPaint: (id: string) => stage.cityPaints.push(id), pose() {}, setLights() {} }; return { world: world(), car, entry: Object.assign(entry as object, { size: HERO }), lights: { update() {} }, people: {}, train: { z: 0, on: false }, tidy() { stage.said.push('tidy'); }, setCar: async (_e: unknown, id: string) => { stage.cityPaints.push(id); } }; } }));
 vi.mock('../src/core/engine', async (own) => ({ ...(await own<object>()), Engine: { create: async (_: unknown, quality: string) => { stage.quality = quality; return { quality, ease: 1, timer: { begin() {}, end: async () => null }, renderer: { domElement: new EventTarget(), setAnimationLoop() {} } }; } } }));
 
 const { openApp, placeAt } = await import('../src/app');
@@ -55,6 +55,9 @@ describe('the way through the screens', () => {
   });
   it('listens to the keys of the car only while driving', async () => { const a = await open(); stage.on.ready(); press('KeyP'); press('Escape'); press('KeyK'); expect(a.mode).toBe('garage'); expect(a.film).toBe(false); const b = await cruise(); press('Escape'); press('KeyC'); press('KeyP'); press('KeyK'); expect(b.mode).toBe('menu'); expect(b.cam.mode).toBe('chase'); expect(b.film).toBe(false); });
   it('goes into the photograph and out of it by P and by Escape', async () => { const a = await cruise(); press('KeyP'); expect(a.mode).toBe('photo'); expect(last()).toBe('photo true'); press('KeyP'); expect(a.mode).toBe('drive'); press('KeyP'); press('Escape'); expect(a.mode).toBe('drive'); expect(last()).toBe('photo false'); expect(a.city!.world.view.look.focus.size).toBe(0); });
+  it('puts the car back on the road on R, and before it is filmed', async () => {
+    const a = await cruise(), d = a.drive!, off = () => boxKerb(d.body) < 0; for (const key of ['KeyR', 'KeyK']) { d.reset(AVENUES[1].at + 13, 60, 1); expect(off()).toBe(true); press(key); expect(off()).toBe(false); expect(Math.hypot(d.state.position.x - AVENUES[1].at - 13, d.state.position.z - 60)).toBeLessThan(25); } expect(a.film).toBe(true);
+  });
   it('films on K, and stops filming on C, on K and on the way home', async () => { const a = await cruise(); press('KeyK'); expect(a.film).toBe(true); press('KeyC'); expect(a.film).toBe(false); expect(a.cam.mode).toBe('chase'); press('KeyK'); press('KeyK'); expect(a.film).toBe(false); press('KeyK'); press('Escape'); stage.on.quit(); expect(a.film).toBe(false); expect(last()).toBe('garage'); expect(stage.said).toContain('cinema false'); });
   it('opens the menu when the window is hidden during a drive, and only then', async () => { const a = await open(); const hide = (hidden: boolean) => { page.hidden = hidden; page.dispatchEvent(new Event('visibilitychange')); }; hide(true); expect(a.mode).toBe('title'); hide(false); const b = await cruise(); hide(false); expect(b.mode).toBe('drive'); hide(true); expect(b.mode).toBe('menu'); });
 });

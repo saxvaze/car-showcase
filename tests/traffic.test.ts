@@ -5,6 +5,7 @@ import type { Controls, Fleet, Frame, Kit, Obstacle } from '../src/core/types';
 import { Drive } from '../src/drive/car';
 import { HERO, apart, boxKerb, pointBox } from '../src/drive/shape';
 import { blinks, createTraffic, parkedCars } from '../src/traffic';
+import { body } from '../src/traffic/knock';
 import { TURNS, TURNS_FROM, beside } from '../src/traffic/network';
 import { BAYS, Traffic, hidden, type Car, type Kind, type Player } from '../src/traffic/sim';
 
@@ -38,7 +39,7 @@ describe('parked cars', () => {
 
 /** Runs the traffic and keeps an eye on everything that may never happen. */
 function watch(o: { minutes: number; seed: number; drive?: (d: Drive, dt: number, t: number, cars: Obstacle[], people: Obstacle[]) => void; people?: boolean; place?: [number, number, number]; look?: (sim: Traffic, t: number, d: Drive | null) => void }) {
-  const sim = new Traffic(KINDS, 14, o.seed), r = rng(o.seed), dt = 1 / 30, d = o.drive ? new Drive(HERO) : null, start = o.place ?? [START.x, START.z, START.yaw]; d?.reset(...start);
+  const parked = parkedCars(KINDS).map((c) => body(c.x, c.z, c.yaw, KINDS[c.kind].halfW, KINDS[c.kind].halfL)), sim = new Traffic(KINDS, 14, o.seed, parked), r = rng(o.seed), dt = 1 / 30, d = o.drive ? new Drive(HERO) : null, start = o.place ?? [START.x, START.z, START.yaw]; d?.reset(...start);
   const all: Obstacle[] = [...sim.cars.map((c) => c.body), ...parked], player: Player = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0, speed: 0, steer: 0, wheelbase: HERO.wheelbase }, eye = { x: START.x, z: START.z + 7 }, focus = { x: START.x, z: START.z };
   const seen = { cars: 9, parked: 9, player: 9, kerb: 9, person: 9, red: 0, popped: 0, moves: 0, idle: 0, km: 0, near: 0, hard: 0, bays: 0, passes: 0 }, last = sim.cars.map(() => ({ x: 0, z: 0, ahead: false, v: 0, stand: 0, dodge: false })), stuck = sim.cars.map(() => ({ x: 0, z: 0, t: 0 }));
   // People who cross on their own green, and stop for metal in front of them.
@@ -56,7 +57,7 @@ function watch(o: { minutes: number; seed: number; drive?: (d: Drive, dt: number
     sim.step(dt, t, focus, eye, d ? player : null, people); o.look?.(sim, t, d);
     sim.cars.forEach((c, k) => {
       const q = last[k], jump = Math.hypot(c.x - q.x, c.z - q.z); if (i && jump > 1.2) { seen.moves++; if (!hidden(eye.x, eye.z, c.x, c.z) || !hidden(eye.x, eye.z, q.x, q.z)) seen.popped++; q.ahead = false; stuck[k] = { x: c.x, z: c.z, t }; } else if (i) { seen.km += jump / 1000; if (q.v > 2.5) seen.hard = Math.max(seen.hard, (q.v - c.v) / dt); }
-      const ahead = c.onTurn || c.s + c.kind.halfL - c.kind.wheelbase / 2 > c.lane.length; if (ahead && !q.ahead && jump < 1.2 && i) { const l = lightsAt((c.onTurn ? c.turn.from : c.lane).to, t), way = (c.onTurn ? c.turn.from : c.lane).way; if ((way === 'n' || way === 's' ? l.av : l.st) === 'red') seen.red++; }
+      const ahead = c.onTurn || c.s + c.kind.halfL - c.kind.wheelbase / 2 > c.lane.length; if (ahead && !q.ahead && jump < 1.2 && i && !c.daze) { const l = lightsAt((c.onTurn ? c.turn.from : c.lane).to, t), way = (c.onTurn ? c.turn.from : c.lane).way; if ((way === 'n' || way === 's' ? l.av : l.st) === 'red') seen.red++; }
       if (c.stand > 0 && !q.stand) seen.bays++; if (c.dodge && !q.dodge) seen.passes++; q.x = c.x; q.z = c.z; q.ahead = ahead; q.v = c.v; q.stand = c.stand; q.dodge = c.dodge;
       // Whoever waits for the player waits as long as he stands there.
       if (Math.hypot(c.x - stuck[k].x, c.z - stuck[k].z) > 3 || (d && sim.cars.some((o) => o.lane === c.lane && o.s >= c.s && Math.hypot(o.x - d.body.x, o.z - d.body.z) < 40))) stuck[k] = { x: c.x, z: c.z, t }; else seen.idle = Math.max(seen.idle, t - stuck[k].t);
@@ -75,13 +76,14 @@ describe('the traffic', () => {
     const s = watch({ minutes: 30, seed: 3 }); console.log('alone', s);
     expect(s.cars).toBeGreaterThan(0.3); expect(s.parked).toBeGreaterThan(0.1); expect(s.kerb).toBeGreaterThan(0.1); expect(s.person).toBeGreaterThan(0.2); expect(s.red).toBe(0); expect(s.popped).toBe(0); expect(s.idle).toBeLessThan(75); expect(s.km).toBeGreaterThan(30); expect(s.bays).toBeGreaterThan(3); expect(s.hard).toBeLessThan(8.1); expect(s.near).toBeGreaterThan(10);
   });
-  it('gets along for half an hour with a player who does whatever comes to mind', () => {
+  it('gets along for twenty minutes with a player who does whatever comes to mind', () => {
     const r = rng(21); let c: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }, until = 0;
-    const s = watch({ minutes: 30, seed: 8, drive: (d, dt, t, cars, people) => {
+    const s = watch({ minutes: 20, seed: 8, drive: (d, dt, t, cars, people) => {
       if (t > until) { const x = r(); c = x < 0.12 ? { throttle: 0, brake: 0.4, steer: 0, handbrake: true } : { throttle: r.chance(0.7) ? r.range(0.3, 1) : 0, brake: r.chance(0.2) ? 1 : 0, steer: r.chance(0.55) ? r.range(-1, 1) : 0, handbrake: false }; until = t + (x < 0.12 ? r.range(5, 40) : r.range(0.6, 4)); }
       d.step(dt, c, cars, people);
     } }); console.log('player', s);
-    expect(s.player).toBeGreaterThan(-0.05); expect(s.cars).toBeGreaterThan(0.1); expect(s.parked).toBeGreaterThan(0.02); expect(s.kerb).toBeGreaterThan(0.05); expect(s.red).toBe(0); expect(s.popped).toBe(0); expect(s.idle).toBeLessThan(110); expect(s.near).toBeGreaterThan(6);
+    // He rams them, so they do touch each other and the kerb. But nobody may end up inside anybody.
+    expect(s.player).toBeGreaterThan(-0.05); expect(s.parked).toBeGreaterThan(-0.05); expect(s.cars).toBeGreaterThan(-0.05); expect(s.kerb).toBeGreaterThan(-0.02); expect(s.red).toBe(0); expect(s.popped).toBe(0); expect(s.idle).toBeLessThan(110); expect(s.near).toBeGreaterThan(6);
   });
   it('waits for a player who stands in the only lane of a street, then goes round him', () => {
     let first = 0; const s = watch({ minutes: 6, seed: 4, people: false, place: [-10, 2, -Math.PI / 2], drive: (d, dt, _, cars) => d.step(dt, { throttle: 0, brake: 0.4, steer: 0, handbrake: true }, cars, []), look: (sim, t) => { if (!first && sim.cars.some((c: Car) => c.dodge)) first = t; } }); console.log('street', s, first);

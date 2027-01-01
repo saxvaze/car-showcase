@@ -1,8 +1,9 @@
 import { SPOTS } from '../city/plan';
 import { rng } from '../core/math';
-import type { Fleet, Kit, Obstacle, Part } from '../core/types';
+import type { Fleet, Kit, Part } from '../core/types';
 import { blinks } from '../drive/blink';
 import { HERO, footprint } from '../drive/shape';
+import { body } from './knock';
 import { Traffic, type Kind, type Player } from './sim';
 
 export { blinks } from '../drive/blink';
@@ -22,17 +23,18 @@ export function parkedCars(kinds: Kind[]) {
 }
 
 /** Everybody else on the road. `fleet` is only the looks; it is updated and shown through this part. */
-export function createTraffic(_kit: Kit, fleet: Fleet): Part {
+export function createTraffic(_kit: Kit, fleet: Fleet): Part & { /** Puts shoved cars back to their kerbs, seen or not: for a cut. */ tidy(): void } {
   const kinds: Kind[] = fleet.kinds, still = parkedCars(kinds); fleet.park(still);
-  const parked: Obstacle[] = still.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, halfW: kinds[c.kind].halfW, halfL: kinds[c.kind].halfL, speed: 0 }));
-  const sim = new Traffic(kinds), ids = sim.cars.map((c) => fleet.add(kinds.indexOf(c.kind), c.seed)), player: Player = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0, speed: 0, steer: 0, wheelbase: HERO.wheelbase }, lights = { brake: false, left: false, right: false };
+  const parked = still.map((c) => body(c.x, c.z, c.yaw, kinds[c.kind].halfW, kinds[c.kind].halfL, kinds[c.kind].wheelbase));
+  const sim = new Traffic(kinds, undefined, undefined, parked), ids = sim.cars.map((c) => fleet.add(kinds.indexOf(c.kind), c.seed)), player: Player = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0, speed: 0, steer: 0, wheelbase: HERO.wheelbase, drift: 0 }, lights = { brake: false, left: false, right: false };
   return {
-    object: fleet.object, bounce: fleet.bounce,
+    object: fleet.object, bounce: fleet.bounce, tidy: () => sim.tidy(null),
     update(f) {
-      if (f.car) { const size = f.car.size ?? HERO; footprint(size, f.car.position.x, f.car.position.z, f.car.yaw, player); player.wheelbase = size.wheelbase; player.speed = f.car.speed; player.steer = f.car.steer; }
+      if (f.car) { const size = f.car.size ?? HERO; footprint(size, f.car.position.x, f.car.position.z, f.car.yaw, player); player.wheelbase = size.wheelbase; player.speed = f.car.speed; player.steer = f.car.steer; player.drift = f.car.slide ?? 0; }
       sim.step(f.dt, f.t, f.focus, f.eye, f.car ? player : null, f.walkers);
       if (f.vehicles.length !== parked.length + sim.cars.length) { f.vehicles.length = 0; for (const c of sim.cars) f.vehicles.push(c.body); for (const p of parked) f.vehicles.push(p); }
       const on = blinks(f.t); for (const c of sim.cars) { lights.brake = c.brake; lights.left = c.left && on; lights.right = c.right && on; fleet.place(ids[c.id], c.x, c.z, c.yaw, c.steer, c.spin, lights); }
+      for (let i = 0; i < parked.length; i++) { const t = sim.parked[i], b = t.body; if (t.moved) { t.moved = false; fleet.move(i, b.x, b.z, b.yaw); } }
       fleet.update?.(f);
     },
   };

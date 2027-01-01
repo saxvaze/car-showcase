@@ -1,6 +1,6 @@
 import { clamp, damp, lerp, rng, smooth, turn } from '../core/math';
 import type { Kind } from './cast';
-import { stand, walk, type Gait, type Going, type Legs } from './gait';
+import { hop, stand, walk, type Gait, type Going, type Legs } from './gait';
 import type { V3 } from './geo';
 import { Body, Bones, pose, type Pose } from './rig';
 
@@ -24,21 +24,26 @@ export class Person {
   readonly body: Body; readonly legs: Legs; readonly pose: Pose = pose(); gait: Gait; readonly doing: Doing = { look: null, turn: 0.3, act: 'none', t: 0, long: 0, joy: 0 };
   /** Where the lens and the screen of the telephone are, once it is up. */
   lens: V3 = [0, 0, 0]; screen: V3 = [0, 0, 0]; phoneUp = 0; reading = false; /** What is on it. */ private low: V3 = [0, 0, 0];
-  private r; private blink = 2; private lean = 0; private leanTo = 0.7; private leanIn = 3; private wander: V3 = [0, 0, 0]; private wanderIn = 1; private headYaw = 0; private headPitch = 0; private eyeYaw = 0; private eyePitch = 0; private twist = 0; private smile = 0; private breath: number;
+  private r; private blink = 2; private lean = 0; private leanTo = 0.7; private leanIn = 3; private wander: V3 = [0, 0, 0]; private wanderIn = 1; private headYaw = 0; private headPitch = 0; private eyeYaw = 0; private eyePitch = 0; private twist = 0; private smile = 0; private breath: number; /** Arms up, 0..1; knees that give after a leap, metres; was in the air. */ private fling = 0; private give = 0; private flew = false; /** Where the body was last. */ private was = { x: 0, z: 0 };
   constructor(readonly kind: Kind, bones: Bones, readonly scale: number, readonly habit: Habit, seed: number, b: { x: number; z: number; yaw: number }, readonly ground: (x: number, z: number) => number) {
     const f = kind.frame, r = (this.r = rng(seed)); this.body = new Body(bones, scale, kind.id); this.breath = r.range(0, 9);
-    this.legs = { half: f.hipX * 1.02 * scale, step: kind.gait.step * r.range(0.96, 1.05), size: (f.tall * scale) / 1.75, ankle: f.ankle * scale, heel: 0.052 * scale, ball: 0.13 * scale, out: 0.13 + r.range(0, 0.08) }; this.gait = stand(b, this.legs, ground);
+    this.was.x = b.x; this.was.z = b.z; this.legs = { half: f.hipX * 1.02 * scale, step: kind.gait.step * r.range(0.96, 1.05), size: (f.tall * scale) / 1.75, ankle: f.ankle * scale, heel: 0.052 * scale, ball: 0.13 * scale, out: 0.13 + r.range(0, 0.08) }; this.gait = stand(b, this.legs, ground);
   }
   /** Begins to do something with the hands. */
   begin(act: Doing['act'], long: number) { const d = this.doing; if (d.act === act && act === 'none') return; d.act = act; d.t = 0; d.long = long; this.reading = false; this.body.ease(); }
   /** Puts them somewhere else, already in their stride. */
-  put(to: Going) { const b = { ...to, x: to.x - to.vx * 1.6, z: to.z - to.vz * 1.6 }; this.gait = stand(b, this.legs, this.ground); this.body.reset(); this.reading = false; for (let i = 0; i < 96; i++) { b.x += b.vx / 60; b.z += b.vz / 60; walk(this.gait, b, this.legs, this.ground, 1 / 60); } this.headYaw = this.twist = this.eyeYaw = 0; this.doing.act = 'none'; this.phoneUp = 0; }
+  put(to: Going) { const b = { ...to, x: to.x - to.vx * 1.6, z: to.z - to.vz * 1.6 }; this.gait = stand(b, this.legs, this.ground); this.body.reset(); this.reading = false; for (let i = 0; i < 96; i++) { b.x += b.vx / 60; b.z += b.vz / 60; walk(this.gait, b, this.legs, this.ground, 1 / 60); } this.headYaw = this.twist = this.eyeYaw = 0; this.doing.act = 'none'; this.phoneUp = this.fling = this.give = 0; this.flew = false; this.was.x = b.x; this.was.z = b.z; }
 
   move(b: Going, dt: number) {
-    if (dt <= 0) return; const { pose: p, doing: d, r, gait: g } = this, st = this.kind.gait, k = (this.kind.frame.tall * this.scale) / 1.75; walk(g, b, this.legs, this.ground, dt); this.breath += dt * lerp(1.5, 1.9, g.go);
+    if (dt <= 0) return;
+    // Hands are placed against where the body is now, not where it was: in a run that is a hand's width.
+    const { P } = this.body, gx = b.x - this.was.x, gz = b.z - this.was.z; for (let i = 0; i < P.length; i += 3) { P[i] += gx; P[i + 2] += gz; } this.was.x = b.x; this.was.z = b.z;
+    const { pose: p, doing: d, r, gait: g } = this, st = this.kind.gait, k = (this.kind.frame.tall * this.scale) / 1.75; walk(g, b, this.legs, this.ground, dt); this.breath += dt * lerp(1.5, 1.9, g.go);
     // Weight goes from one leg to the other now and then.
     this.leanIn -= dt; if (this.leanIn < 0) { this.leanIn = r.range(3.5, 9); this.leanTo = -Math.sign(this.leanTo) * r.range(0.45, 1); } this.lean = damp(this.lean, g.go < 0.12 && g.L.down && g.R.down ? this.leanTo : 0, 0.34, dt); p.lean = this.lean; p.sink = 0.012 * Math.abs(this.lean);
-    p.stoop = st.stoop; p.breath = Math.sin(this.breath); p.roll = 0; p.pitch = 0; p.shrug = 0; p.headRoll = this.lean * -0.03;
+    // A leap: the body goes up with the feet, and the knees give when it comes down.
+    const air = b.air ?? 0; if (air > 0 && !this.flew) this.body.ease(); this.flew = air > 0; this.fling = damp(this.fling, air > 0 && air < 0.75 ? 1 : 0, air > 0 ? 0.06 : 0.14, dt); this.give = damp(this.give, air > 0.55 ? 0.085 : 0, air > 0.55 ? 0.05 : 0.11, dt); p.sink += (this.give - hop(air)) / this.scale;
+    p.stoop = st.stoop; p.breath = Math.sin(this.breath); p.roll = 0; p.pitch = -0.16 * this.fling; p.shrug = this.fling * 0.8; p.headRoll = this.lean * -0.03;
 
     // Where to look. Eyes first, then the head, the shoulders last.
     this.wanderIn -= dt; if (this.wanderIn < 0) { this.wanderIn = r.range(1.2, 4.5); this.wander = [r.range(-0.55, 0.55) * (r.chance(0.6) ? 0.4 : 1.4), r.range(-0.16, 0.05), 0]; if (r.chance(0.35)) this.blink = Math.min(this.blink, 0.02); }
@@ -49,7 +54,7 @@ export class Person {
     const ey = clamp(rest - this.headYaw, -0.62, 0.62), ep = clamp(wantPitch - this.headPitch, -0.45, 0.35); if (Math.abs(ey - this.eyeYaw) > 0.45 && this.blink > 0.25) this.blink = 0.03; this.eyeYaw = damp(this.eyeYaw, ey, 0.024, dt); this.eyePitch = damp(this.eyePitch, ep, 0.024, dt);
     p.twist = this.twist; p.headYaw = this.headYaw; p.headPitch = this.headPitch; p.eyeYaw = this.eyeYaw; p.eyePitch = this.eyePitch;
     this.blink -= dt; p.blink = this.blink < 0 ? Math.sin(clamp(-this.blink / 0.17, 0, 1) * Math.PI) ** 0.7 : 0; if (this.blink < -0.17) this.blink = r.range(1.6, 5.5);
-    this.smile = damp(this.smile, d.joy, 0.22, dt); p.smile = this.smile; p.brow = this.smile * 0.5 + (d.act === 'none' && d.look ? 0.5 : 0); p.jaw = 0;
+    this.smile = damp(this.smile, d.joy, 0.22, dt); p.smile = this.smile; p.brow = this.smile * 0.5 + (d.act === 'none' && d.look ? 0.5 : 0) + 0.6 * this.fling; p.jaw = 0.55 * this.fling;
 
     // Arms at rest.
     for (const [a, side] of [[p.L, -1], [p.R, 1]] as const) {
@@ -57,6 +62,8 @@ export class Person {
       const left = side < 0; if (this.habit === 'pockets' || (this.habit === 'one' && !left) || (this.habit === 'umbrella' && !left && this.kind.id === 'overcoat')) this.pocket(a, side, 1, k); if (this.habit === 'umbrella' && left) { a.curl = [0.9, 1.25, 1.35]; a.elbow = 0.2; a.out = 0.27; }
       if (this.habit === 'strap' && left) { a.reach = 1; a.at = this.body.spot('chest', [side * 0.14, -0.075, -0.17]); a.elbowTo = this.way('chest', [side * 0.6, -1, 0.1]); a.along = this.way('chest', [side * 0.04, 1, 0.1]); a.thumb = this.way('chest', [-side * 0.75, -0.25, 0.6]); a.curl = [0.8, 1.2, 1.3]; }
     }
+    // Arms fly up and out; a hand that holds the umbrella or a strap keeps it.
+    if (this.fling > 0.001) for (let i = 0; i < 2; i++) { if (!i && (this.habit === 'umbrella' || this.habit === 'strap')) continue; const a = i ? p.R : p.L, w = this.fling; a.reach *= 1 - w; a.swing = lerp(a.swing, 0.45, w); a.out = lerp(a.out, 0.85, w); a.elbow = lerp(a.elbow, 1.15, w); for (let n = 0; n < 3; n++) a.curl[n] = lerp(a.curl[n], 0.12, w); }
     p.phone.on = 0; this.phoneUp = 0; if (d.act !== 'none') { d.t += dt; this.perform(d, p, b, k, eye, dt); if (d.t >= d.long) this.begin('none', 0); }
     this.body.solve(b.x, b.z, b.yaw, g, this.legs, p, st, dt);
   }
