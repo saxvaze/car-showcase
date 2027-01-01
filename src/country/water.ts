@@ -30,7 +30,7 @@ export function createWater({ renderer }: Kit, land: Land, maps: Maps, sky: DayS
       // What comes out of it: the bed where it is shallow, clouds of stone dust where it is deep.
       const deep = river ? vec3(0.022, 0.05, 0.043) : mix(vec3(0.026, 0.165, 0.17), vec3(0.012, 0.105, 0.128), far), bed = river ? vec3(0.11, 0.1, 0.075) : vec3(0.15, 0.2, 0.165), body = mix(bed, deep, exp(depth.mul(river ? -1.5 : -0.8)).oneMinus());
       // White water on stones and along the shore.
-      const foam = river ? ramp(0.62, 0.8, texture(waves, q.add(run.mul(1.1)).div(vec2(2.6, 9))).x.add(texture(waves, q.add(run.mul(0.7)).div(1.1)).y.mul(0.5)).sub(0.22).add(ramp(0.3, 0.02, depth).mul(0.13))).mul(0.55) : ramp(0.16, 0.0, depth.add(bump.x.mul(0.5))).mul(0.35);
+      const foam = river ? ramp(0.62, 0.8, texture(waves, q.add(run.mul(1.1)).div(vec2(2.6, 9))).x.add(texture(waves, q.add(run.mul(0.7)).div(1.1)).y.mul(0.5)).sub(0.34).add(ramp(0.3, 0.02, depth).mul(0.16))).mul(0.5) : ramp(0.16, 0.0, depth.add(bump.x.mul(0.5))).mul(0.35);
       oN.assign(n); oR.assign(mix(float(0.13), float(0.8), foam)); oM.assign(seen.mul(fresnel).mul(foam.oneMinus())); return vec4(mix(body, vec3(0.75, 0.78, 0.78), foam).mul(fresnel.mul(0.8).oneMinus()), ramp(0.0, 0.12, depth));
     })(); m.emissiveNode = oM; m.roughnessNode = oR; m.normalNode = cameraViewMatrix.mul(vec4(oN, 0)).xyz.normalize(); m.envMapIntensity = 0; m.alphaTest = 0.3; return m as THREE.Material;
   };

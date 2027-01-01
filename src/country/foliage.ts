@@ -50,8 +50,8 @@ export function farLevel(renderer: THREE.WebGPURenderer, from: THREE.BufferGeome
   const view = varying(flat.x.atan(flat.y).sub(own.x).div(Math.PI * 2).add(8).mul(VIEWS)), corner = varying(vec2(q.x.mul(0.5).add(0.5), q.y)), yaw = varying(own.x);
   const where = vec2(corner.x.clamp(0.01, 0.99).add(view.add(interleavedGradientNoise(screenCoordinate.xy.add(7.3))).floor().mod(VIEWS)).div(VIEWS), corner.y.oneMinus()), off = varying(spot.xyz.sub(cameraPosition).length());
   // The tile is chosen anew for each pixel, so the fineness of the picture has to come from the distance.
-  const level = off.mul(0.0011).div(spotSize(high - low)).mul(TILE[1]).log2().clamp(0, 4), c = texture(color, where).level(level), s = texture(shape, where).level(level), n = turned(s.xyz.sub(0.5).mul(2), yaw);
-  const m = new LeafMaterial({ normal: cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize(), shade: s.w, through: float(g.through * 0.8), shine: float(0.01) }) as N; m.positionNode = Fn(() => { positionPrevious.assign(at); return at; })(); m.colorNode = Fn(() => { const k = c.toVar(); return vec4(k.rgb.mul(k.rgb).div(2).mul(varying(own.y).sub(0.5).mul(0.3).add(1)), k.a.mul(level.mul(0.16).add(1)).mul(shown())); })(); m.alphaTest = 0.42; return { geometry, material: m };
+  const level = off.mul(0.0011).div(spotSize(high - low)).mul(TILE[1]).log2().clamp(0, 4), c = texture(color, where).level(level), s0 = texture(shape, where).level(level), s = s0.div(texture(color, where).level(level).a.max(0.04)), n = turned(s.xyz.sub(0.5).mul(2), yaw);
+  const m = new LeafMaterial({ normal: cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize(), shade: s.w, through: float(g.through * 0.8), shine: float(0.01) }) as N; m.positionNode = Fn(() => { positionPrevious.assign(at); return at; })(); m.colorNode = Fn(() => { const k = c.toVar(); k.rgb.divAssign(k.a.max(0.04)); return vec4(k.rgb.mul(k.rgb).div(2).mul(varying(own.y).sub(0.5).mul(0.3).add(1)), k.a.mul(level.mul(0.16).add(1)).mul(shown())); })(); m.alphaTest = 0.42; return { geometry, material: m };
 }
 /** Height of a plant in metres as a number for the shader. */
 const spotSize = (h: number): N => float(h);
