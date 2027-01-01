@@ -1,12 +1,12 @@
-import type * as THREE from 'three/webgpu';
 import { QUALITY, type Engine } from '../core/engine';
-import type { CarEntry, CarLights, CarModel, Part } from '../core/types';
+import type { Place } from '../core/place';
+import type { CarEntry, CarLights } from '../core/types';
 import { World } from '../core/world';
 import { Headlamps } from './headlamps';
 import { GROUND, tiles, VOLUMES } from './light';
 import { START } from './plan';
 
-export interface City { world: World; car: CarModel; /** What is driving: its name, size and temper. */ entry: CarEntry; /** Puts another car on the road, or only another colour on this one. */ setCar(entry: CarEntry, paint: string): Promise<void>; lights: Headlamps; people: Part & { onFlash?: (at: THREE.Vector3) => void }; train: { z: number; on: boolean }; /** Milliseconds each step of building took. */ took: Record<string, number> }
+export interface City extends Place { lights: Headlamps; people: NonNullable<Place['people']>; train: { z: number; on: boolean } }
 
 /** Builds the whole place, one part after another, so the loading screen can show true progress. */
 export async function createCity(engine: Engine, entry: CarEntry, paint: string, tell: (share: number, label: string) => void): Promise<City> {

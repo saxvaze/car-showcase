@@ -12,7 +12,7 @@ export class Lab {
   readonly world: World;
   /** Called every frame before drawing, with seconds since the last one and since the start. */
   onFrame: (dt: number, t: number) => void = () => {};
-  constructor(readonly engine: Engine, o: { look?: Look; sky?: SkyLook | null } = {}) { this.world = new World(engine, o); this.look([4, 1.6, 8], [0, 0.8, 0], 40); }
+  constructor(readonly engine: Engine, o: { look?: Look; sky?: SkyLook | null; /** One that is there already. */ world?: World } = {}) { this.world = o.world ?? new World(engine, o); this.look([4, 1.6, 8], [0, 0.8, 0], 40); }
 
   look(from: number[], to: number[], fov = 40) { const c = this.world.camera; c.position.set(from[0], from[1], from[2]); c.lookAt(to[0], to[1], to[2]); if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); } c.updateMatrixWorld(true); }
 

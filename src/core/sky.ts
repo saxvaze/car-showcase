@@ -8,7 +8,7 @@ const { Fn, Loop, If, Break, cameraPosition, exp, float, int, interleavedGradien
 
 
 /** A block of noise that repeats: red is soft billows, green is fine crumbs. Made once on the processor. */
-function cloudNoise(size = 48): THREE.Data3DTexture {
+export function cloudNoise(size = 48): THREE.Data3DTexture {
   const data = new Uint8Array(size ** 3 * 2), r = rng(4242), fade = (t: number) => t * t * (3 - 2 * t);
   const lattice = (n: number) => { const v = Float32Array.from({ length: n ** 3 }, () => r()); const at = (x: number, y: number, z: number) => v[(x % n) + n * ((y % n) + n * (z % n))]; return (x: number, y: number, z: number) => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), a = fade(x - X), b = fade(y - Y), c = fade(z - Z), m = (p: number, q: number, t: number) => p + (q - p) * t; return m(m(m(at(X, Y, Z), at(X + 1, Y, Z), a), m(at(X, Y + 1, Z), at(X + 1, Y + 1, Z), a), b), m(m(at(X, Y, Z + 1), at(X + 1, Y, Z + 1), a), m(at(X, Y + 1, Z + 1), at(X + 1, Y + 1, Z + 1), a), b), c); }; };
   const cells = (n: number) => { const p = Array.from({ length: n ** 3 }, () => [r(), r(), r()]); return (x: number, y: number, z: number) => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z); let best = 9; for (let k = -1; k < 2; k++) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const q = p[((X + i + n) % n) + n * (((Y + j + n) % n) + n * ((Z + k + n) % n))]; best = Math.min(best, (X + i + q[0] - x) ** 2 + (Y + j + q[1] - y) ** 2 + (Z + k + q[2] - z) ** 2); } return 1 - Math.min(1, Math.sqrt(best)); }; };

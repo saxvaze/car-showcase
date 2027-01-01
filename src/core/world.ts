@@ -8,6 +8,9 @@ import { Probe, stillEnv } from './probe';
 import { Sky, type SkyLook } from './sky';
 import { LAYER, type Bounce, type Frame, type Kit, type LampSpec, type Look, type Part } from './types';
 
+/** What the world needs of a sky: something to draw, and a word once a frame. */
+export interface Heaven { mesh: THREE.Object3D; update(t: number, eye: THREE.Vector3): void }
+
 /** A place with its light: scene, lamps, sky, wet mirror, live reflections and bounced light, all kept in step. */
 export class World {
   readonly scene = new THREE.Scene();
@@ -16,7 +19,7 @@ export class World {
   readonly lamps: Lamps;
   readonly mirror: Mirror;
   readonly probe: Probe;
-  readonly sky: Sky | null;
+  readonly sky: Heaven | null;
   readonly parts: Part[] = [];
   /** Every lamp as it was asked for; the light bake reads them. */
   readonly specs: LampSpec[] = [];
@@ -24,13 +27,14 @@ export class World {
   /** Where the live reflections are taken from, above `focus`. */
   probeHeight = 0.9;
 
-  constructor(readonly engine: Engine, o: { look?: Look; sky?: SkyLook | null } = {}) {
+  /** `sky`: a look for the night sky, null for none, or a function that makes another one. `heroes`: how many lamps may have a shadow. */
+  constructor(readonly engine: Engine, o: { look?: Look; sky?: SkyLook | null | ((renderer: THREE.WebGPURenderer, scene: THREE.Scene) => Heaven); heroes?: number } = {}) {
     this.scene.matrixWorldAutoUpdate = false; // `settle` does it, once a frame: a frame is up to nine pictures
     const q = QUALITY[engine.quality], add = Lamps.prototype.add;
-    this.view = new View(engine, this.scene, this.camera, o.look); this.lamps = new Lamps(q.shadows, q.shadowSize); this.scene.add(this.lamps.group);
+    this.view = new View(engine, this.scene, this.camera, o.look); this.lamps = new Lamps(o.heroes ?? q.shadows, q.shadowSize); this.scene.add(this.lamps.group);
     this.lamps.add = (s: LampSpec) => { this.specs.push(s); return add.call(this.lamps, s); };
     this.mirror = new Mirror(this.scene, 0, q.mirror); this.probe = new Probe(engine.renderer, this.scene, q.probe, q.probeFaces);
-    this.sky = o.sky === null ? null : new Sky(engine.renderer, this.scene, o.sky);
+    this.sky = o.sky === null ? null : typeof o.sky === 'function' ? o.sky(engine.renderer, this.scene) : new Sky(engine.renderer, this.scene, o.sky);
   }
 
   /** Works out where everything is. Whoever draws the scene without `render` has to call it first. */

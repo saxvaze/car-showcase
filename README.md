@@ -1,8 +1,8 @@
 # Chrome Hour
 
-A slow drive through a city that is still awake. Pick a car in the garage, pick a city, and cruise. There is nothing to win: it is here to look good in a browser.
+A slow drive, through a city that is still awake or along a country road in the sun. Pick a car in the garage, pick a road, and cruise. There is nothing to win: it is here to look good in a browser.
 
-Everything you see and hear is made in code: no models or textures are loaded, and only two sounds: the engines of the two cars, three loops each, made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture file, `public/midnight.jpg`, was taken in the game itself.
+Everything you see and hear is made in code: no models or textures are loaded, and only two sounds: the engines of the two cars, three loops each, made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture files, `public/midnight.jpg` and `public/country.jpg`, were taken in the game itself.
 
 ```bash
 npm install
@@ -22,11 +22,11 @@ You need a browser with WebGPU. Built and tested in Chrome on a Mac; other brows
 
 A gamepad works too.
 
-## Adding a car or a city
+## Adding a car or a map
 
 A car is one folder in `src/car/` and one line in `src/car/index.ts`. Start from a copy of `src/car/cobra-427/`; [docs/adding-a-car.md](docs/adding-a-car.md) goes through it step by step. How the graphics, the driving and the sound are made is in [CLAUDE.md](CLAUDE.md).
 
-A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a plan like `src/city/plan.ts`. `createCity` still builds the one city there is, so a second one needs a choice there.
+A map is an entry in `MAPS` and `BUILD` in `src/app.ts`, a picture `public/<id>.jpg`, a drawing in `src/ui/plan.ts`, and a function that returns a `Place` (`src/core/place.ts`). There are two: `src/city` and `src/country`. Start from the one that is closer to what you want.
 
 ## Working on it
 
@@ -34,7 +34,7 @@ A city is an entry in `MAPS` in `src/app.ts`, a picture `public/<id>.jpg`, and a
 |---|---|
 | `npm test` | rules: driving, traffic, people, plan, interface |
 | `npm run typecheck`, `npm run build` | |
-| `/?lab=city`, `car`, `people`, `street`, `fleet` ... | one part on its own (development only), see `src/lab/` |
+| `/?lab=city`, `country`, `car`, `people`, `street`, `fleet` ... | one part on its own (development only), see `src/lab/` |
 | `node tools/shot.mjs '/?lab=city' shots/x steps.mjs` | real Chrome, real key presses, pictures |
 | `CAR=cobra-427 node tools/shot.mjs '/' shots/x tools/car.mjs` | every picture a car has to be good in: garage, street, film, photo |
 | `node tools/ab.mjs` | what a thing really costs the graphics chip, with it and without it by turns |

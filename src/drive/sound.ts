@@ -5,7 +5,7 @@ import { blinks } from './blink';
 import { NATURE } from './car';
 
 /** What the picture knows and the car does not. */
-export interface Heard { train?: { z: number; on: boolean } | null; muted?: boolean; left?: boolean; right?: boolean }
+export interface Heard { train?: { z: number; on: boolean } | null; muted?: boolean; left?: boolean; right?: boolean; /** Out in the open: no city, a dry road, wind and birds instead. Trees, water close by, and height of the place, 0..1. */ wild?: { trees: number; water: number; high: number } }
 interface At { x: number; y: number; z: number }
 
 /** Engine speed the loops are written at; they are played faster and slower from there. */
@@ -121,6 +121,8 @@ export class Sound {
     // The city: far wheels left and right, never at rest.
     const far = [-0.75, 0.75].map((p, i) => { const g = gain(), pan = c.createStereoPanner(); pan.pan.value = p; chain(play(i ? brown : pink, i ? 0.93 : 0.51), filter('bandpass', i ? 210 : 330, 0.45), filter('lowpass', 850), g, pan, scene); wet(g, 0.25); return g; });
     const hum = gain(); for (const [f, a] of [[120, 1], [240, 0.42], [360, 0.12], [121.3, 0.5]]) { const o = c.createOscillator(), g = gain(a); o.frequency.value = f; chain(o, g, hum); o.start(); } hum.connect(scene);
+    // The open country: wind that comes and goes in the grass and, higher, in the trees; water; a dry road that only hums.
+    const grass = gain(), grassF = filter('bandpass', 900, 0.45), leaves = gain(), water = gain(), dry = gain(); chain(play(pink, 0.71), grassF, filter('lowpass', 2600, 0.4), grass, scene); chain(play(pink, 1.27), filter('highpass', 1500, 0.4), filter('lowpass', 5200, 0.4), leaves, scene); chain(play(pink, 0.87), filter('bandpass', 760, 0.35), water, scene); chain(play(pink, 0.9), filter('bandpass', 430, 0.6), filter('lowpass', 1250, 0.5), dry, scene);
     const passP = c.createStereoPanner(), pass = gain(); chain(play(pink, 0.8), filter('bandpass', 560, 0.5), filter('lowpass', 1700), pass, passP, scene); wet(pass, 0.3);
     // The train upstairs: rumble, and pairs of wheels over the joints of the rails.
     const joints = this.loop(c, 1.52, (ch, rate) => { for (const [t0, a] of [[0.05, 1], [0.17, 0.85], [0.62, 0.95], [0.74, 0.8]]) for (let i = 0; i < 0.3 * rate; i++) { const t = i / rate, w = (this.r() * 2 - 1) * Math.exp(-t / 0.028), x = a * Math.min(1, t / 0.002) * (Math.sin(2 * Math.PI * 78 * t) * Math.exp(-t / 0.075) + 0.6 * w + 0.22 * Math.sin(2 * Math.PI * 415 * t) * Math.exp(-t / 0.05)), p = Math.round(t0 * rate) + i; if (p < ch[0].length) { ch[0][p] += x; ch[1][p] += x * 0.9; } } }, 0.16);
@@ -128,7 +130,7 @@ export class Sound {
 
     const wave = c.createPeriodicWave(new Float32Array(14), new Float32Array([0, 0.34, 0.66, 1, 0.92, 0.7, 0.52, 0.38, 0.26, 0.17, 0.11, 0.07, 0.04, 0.02]));
     return {
-      master, scene, send, soft, hard, softG, hardG, open, v8, warm, sigh, intake, tyre, hiss, hissF, floor, wind, far, hum, pass, passP, rail, railP, railF, wave, gain, filter, chain, wet,
+      master, scene, send, soft, hard, softG, hardG, open, v8, warm, sigh, intake, tyre, hiss, hissF, floor, wind, grass, grassF, leaves, water, dry, far, hum, pass, passP, rail, railP, railF, wave, gain, filter, chain, wet,
       relay: this.hit(c, 0.05, (t, w) => Math.sin(2 * Math.PI * 940 * t) * Math.exp(-t / 0.004) + 0.5 * Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t / 0.011) + 0.35 * w * Math.exp(-t / 0.0015)),
       thud: this.hit(c, 0.3, (t, w) => Math.sin(2 * Math.PI * (46 * t + 0.9 * (1 - Math.exp(-t / 0.03)))) * Math.exp(-t / 0.07) + 0.12 * w * Math.exp(-t / 0.018)),
       snap: this.hit(c, 0.14, (t, w) => w * (Math.exp(-t / 0.0035) + (t > 0.062 ? 0.75 * Math.exp(-(t - 0.062) / 0.005) : 0)) + 0.3 * Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-t / 0.006)),
@@ -151,8 +153,10 @@ export class Sound {
     if (last.throttle - load > 0.002 && s.rpm > 0.15) this.sigh = Math.min(1, this.sigh + (last.throttle - load) * 2.2); this.sigh *= Math.exp(-dt / 0.55); set(m.sigh.gain, 0.16 * this.sigh * (0.4 + s.rpm)); last.throttle = load;
 
     // Wheels and air. Turning scrubs a little.
-    const scrub = Math.abs(s.steer) * smooth(1, 6, v); set(m.tyre.gain, 0.2 * pace ** 1.15 + 0.05 * scrub); set(m.hiss.gain, 0.15 * pace ** 1.5); set(m.hissF.frequency, 1500 + 1300 * pace); set(m.floor.gain, 0.24 * pace); set(m.wind.gain, 0.17 * pace * pace * (1 + 0.25 * Math.sin(t * 0.9) * Math.sin(t * 0.37)));
+    const scrub = Math.abs(s.steer) * smooth(1, 6, v); const wild = info.wild, wet = wild ? 0 : 1; set(m.tyre.gain, wet * (0.2 * pace ** 1.15 + 0.05 * scrub)); set(m.dry.gain, (1 - wet) * (0.19 * pace ** 1.2 + 0.05 * scrub)); set(m.hiss.gain, wet * 0.15 * pace ** 1.5); set(m.hissF.frequency, 1500 + 1300 * pace); set(m.floor.gain, 0.24 * pace); set(m.wind.gain, 0.17 * pace * pace * (1 + 0.25 * Math.sin(t * 0.9) * Math.sin(t * 0.37)));
     if (dt > 0) { const rise = (s.heave - last.heave) / dt, kick = Math.abs(rise - last.rise) / dt; if (kick > 0.55 && v > 2 && now - last.thud > 0.32) { last.thud = now; this.shot(m.thud, clamp(kick * 0.09, 0, 0.13), 0, 0.9 + this.r() * 0.2, 0.1); } last.heave = s.heave; last.rise = rise; }
+
+    if (wild) this.outside(now, t, wild, set); else if (this.was) { for (const g of [m.grass, m.leaves, m.water]) set(g.gain, 0, 0.3); } this.was = !!wild; if (wild) { for (const g of [...m.far, m.hum, m.pass, m.rail]) set(g.gain, 0, 0.3); set(m.send.gain, 0.12, 0.3); this.relay(t, info); this.clicks = Math.max(0, this.clicks - dt * 9); return; }
 
     // The city around.
     const edge = 1 - 0.45 * smooth(110, 180, x); m.far.forEach((g, i) => set(g.gain, edge * (0.075 + 0.022 * Math.sin(t * (i ? 0.13 : 0.19) + i * 2) + 0.016 * Math.sin(t * 0.47 + i)), 0.5));
@@ -161,7 +165,7 @@ export class Sound {
     const under = 1 - smooth(8, 26, Math.abs(x - EL.x)); set(m.send.gain, 0.5 + 0.45 * under, 0.3);
     const on = info.train?.on ? 1 : 0, away = Math.hypot(x - EL.x, 5.5, on ? Math.max(0, Math.abs(z - info.train!.z) - 31) : 999), loud = on / (1 + (away / 19) ** 2); set(m.rail.gain, 0.52 * loud, 0.12); set(m.railF.frequency, 260 + 1100 * loud, 0.15); if (on) set(m.railP.pan, this.side(EL.x, info.train!.z) * 0.6 * smooth(6, 30, away), 0.15);
 
-    const lit = (info.left || info.right) === true && blinks(t); if (lit !== this.tick) { this.tick = lit; this.shot(m.relay, 0.055, -0.15, lit ? 1 : 0.8, 0); }
+    this.relay(t, info);
     if (now > this.siren) { this.siren = now + this.r.range(70, 150); this.wail(now); }
     this.clicks = Math.max(0, this.clicks - dt * 9);
   }
@@ -171,6 +175,20 @@ export class Sound {
     const pitch = Math.pow(Math.max(0.5, turns), tape.pipe.stretch), rolling = smooth(0.03, 0.3, rpm), pull = load * (0.45 + 0.55 * rolling); for (const s of [tape.idle, tape.cruise, tape.load]) set(s.from.playbackRate, pitch * s.pitch, 0.04);
     set(tape.idle.gain.gain, tape.pipe.rest * Math.sqrt(1 - rolling) * (1 - 0.35 * pull), 0.09); set(tape.cruise.gain.gain, Math.sqrt(rolling) * (1 - 0.6 * pull), 0.09); set(tape.load.gain.gain, 0.95 * Math.sqrt(pull), 0.07);
     const [shut, wide] = tape.pipe.open; set(tape.open.frequency, shut + (wide - shut) * Math.min(1, 0.65 * load + 0.25 * rpm + 0.3 * tape.pipe.kick * this.push), 0.08);
+  }
+
+  private was = false; private bird = 2;
+  private relay(t: number, info: Heard) { const lit = (info.left || info.right) === true && blinks(t); if (lit !== this.tick) { this.tick = lit; this.shot(this.made!.relay, 0.055, -0.15, lit ? 1 : 0.8, 0); } }
+  /** Wind in gusts, water, and now and then a bird. Up on the pass there is mostly wind. */
+  private outside(now: number, t: number, w: NonNullable<Heard['wild']>, set: (p: AudioParam, v: number, slow?: number) => void) {
+    const m = this.made!, gust = 0.5 + 0.28 * Math.sin(t * 0.31) + 0.22 * Math.sin(t * 0.83 + 1.7) * Math.sin(t * 0.17); set(m.grass.gain, (0.034 + 0.06 * gust) * (1 + 0.9 * w.high), 0.4); set(m.grassF.frequency, 620 + 620 * gust + 300 * w.high, 0.4); set(m.leaves.gain, 0.055 * w.trees * (0.35 + gust), 0.5); set(m.water.gain, 0.13 * w.water, 0.4);
+    if (now > this.bird) { this.bird = now + this.r.range(2.2, 9) * (1 + 1.5 * w.high) / (1 + 0.9 * w.trees); this.sing(now, w.trees); }
+  }
+  /** A bird somewhere beside the road: a few quick notes that bend, never the same twice. */
+  private sing(now: number, trees: number) {
+    const m = this.made!, c = this.ctx!, { r } = this, o = c.createOscillator(), g = m.gain(0), p = c.createStereoPanner(), high = r.range(2600, 4300), notes = r.int(2, trees > 0.5 ? 7 : 5), kind = r(), loud = r.range(0.006, 0.02); o.type = 'sine'; p.pan.value = r.range(-0.9, 0.9); let at = now + 0.03;
+    for (let i = 0; i < notes; i++) { const long = kind < 0.4 ? r.range(0.05, 0.09) : r.range(0.1, 0.24), from = high * r.range(0.86, 1.16), to = from * (kind < 0.7 ? r.range(0.72, 0.95) : r.range(1.05, 1.3)); o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + long); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(loud, at + long * 0.25); g.gain.linearRampToValueAtTime(0, at + long); at += long + r.range(0.03, kind < 0.4 ? 0.07 : 0.2); }
+    m.chain(o, g, p, m.scene); m.wet(g, 0.8); o.start(now); o.stop(at + 0.1); o.onended = () => { p.disconnect(); g.disconnect(); };
   }
 
   /** -1 left to 1 right of the way the car faces. */
