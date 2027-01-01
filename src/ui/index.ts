@@ -2,7 +2,7 @@ import type { CarEntry, CategoryEntry, MapEntry, Quality } from '../core/types';
 import { drawBadge, drawChip } from './metal';
 import { DIAL, filmBar, gearLetter, GEARS, KEYS, needleAt, nextStop, Quiet, type Stop, Tips, type Way } from './rules';
 import { wordmark } from './script';
-import { drawPlan, type Plan } from './plan';
+import { drawPlan, drawRoad, type Plan } from './plan';
 import './ui.css';
 
 export type ViewName = 'whole' | 'front' | 'fins' | 'wheel' | 'cabin';
@@ -21,8 +21,8 @@ type Screen = 'opening' | 'title' | 'garage' | 'maps' | 'loading' | 'hud' | 'pro
 const VIEWS: [ViewName, string][] = [['whole', 'Whole car'], ['front', 'Front'], ['fins', 'Fins'], ['wheel', 'Wheel'], ['cabin', 'Cabin']];
 const QUALITIES: [Quality, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
 const CAMERAS: [string, string][] = [['chase', 'Chase'], ['low', 'Low'], ['bonnet', 'Bonnet'], ['cinema', 'Cinema']];
-/** Cities that have a drawn plan. */
-const PLANS: Record<string, () => Plan> = { midnight: drawPlan };
+/** Maps that have a drawn plan. */
+const PLANS: Record<string, () => Plan> = { midnight: drawPlan, country: drawRoad };
 /** Height of the name on the title, in rem; the style sheet has the same. */
 const BADGE = 10.4;
 const WAYS: Record<string, Way> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -78,15 +78,15 @@ export class Ui {
     root.append(el.picture, h('div', 'shade'), h('div', 'veil'), el.plan);
     root.append(h('div', 'spear', el.fill));
 
-    part('title', el.badge, h('p', 'line', 'A slow drive through a city that is still awake.'), h('p', 'label any', 'Press any key'));
+    part('title', el.badge, h('p', 'line', 'Slow drives, by night and by day.'), h('p', 'label any', 'Press any key'));
     this.tabs = choose('tabs', 'Category', data.categories.map((c) => ({ id: c.id, label: c.name })), (id) => { const c = data.cars.find((x) => x.category === id); if (c) this.showCar(c, true); });
     this.views = choose('views', 'View', VIEWS.map(([id, label]) => ({ id, label })), (id) => on.view?.(id as ViewName)); this.views.set('whole'); this.cars = h('div', 'cars'); this.other = h('div', 'other', button('step back', '', () => this.nextCar(-1)), h('span', 'label'), button('step', '', () => this.nextCar(1))); this.paints = choose('paints', 'Paint', [], () => {});
-    this.primary.garage = button('go', 'Choose a city', () => on.toMaps?.());
+    this.primary.garage = button('go', 'Choose a road', () => on.toMaps?.());
     part('garage', h('header', '', el.small, this.tabs.el, button('plain', 'Settings', () => this.openOwnMenu())), this.views.el, h('div', 'above', h('div', 'who', h('h1', 'big', el.year, ' ', el.name), this.other), h('div', 'sprays', el.paintName, h('div', 'slot'))), h('div', 'below', el.line, el.facts, h('div', 'act', this.cars, this.primary.garage)));
 
     this.primary.maps = button('go', 'Drive', () => on.drive?.(this.map.id));
     this.mapPick = choose('reel', 'City', data.maps.map((m) => ({ id: m.id, label: m.name, face: h('span', 'frame', h('i'), h('span', '', m.name)) })), (id) => this.showMap(data.maps.find((m) => m.id === id)!)); this.mapPick.el.hidden = data.maps.length < 2; root.classList.toggle('many', data.maps.length > 1);
-    part('maps', h('header', '', h('div', 'small'), h('span', 'here label', 'Choose a city'), button('plain', 'Back to the garage', () => on.toGarage?.())), h('div', 'above', el.mapName, this.mapPick.el), h('div', 'below', h('div', '', el.mapPlace, el.mapLine), h('div', 'act', this.primary.maps)));
+    part('maps', h('header', '', h('div', 'small'), h('span', 'here label', 'Choose a road'), button('plain', 'Back to the garage', () => on.toGarage?.())), h('div', 'above', el.mapName, this.mapPick.el), h('div', 'below', h('div', '', el.mapPlace, el.mapLine), h('div', 'act', this.primary.maps)));
 
     part('loading', h('div', 'above', el.loadName, el.loadShare), h('div', 'below', el.loadLabel)); el.loadLabel.setAttribute('role', 'status');
     part('problem', h('div', 'small'), h('div', 'above', el.problemTitle), h('div', 'below', el.problemText)); this.parts.problem.setAttribute('role', 'alert');

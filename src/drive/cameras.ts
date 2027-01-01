@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { LOTS } from '../city/plan';
 import { clamp, damp, smooth, turn } from '../core/math';
 import type { CarModel, CarState, Frame } from '../core/types';
+import { type Bed, STREET } from './bed';
 import { pointBox } from './shape';
 
 export type CameraMode = 'chase' | 'low' | 'bonnet';
@@ -9,25 +9,17 @@ const MODES: CameraMode[] = ['chase', 'low', 'bonnet'];
 /** How far behind, how high, and where it looks: metres from the middle of the car. */
 const CHASE = { back: 6.5, high: 1.75, aim: 1.02, ahead: 2.4 }, LOW = { side: -1.85, back: 5.6, high: 0.62, across: 1.45 };
 
-/** Share of the way from a to b that is free of houses, 0..1. `wide` keeps the lens off the wall. */
-export function sight(ax: number, az: number, bx: number, bz: number, wide = 0.45): number {
-  const dx = bx - ax, dz = bz - az; let free = 1;
-  for (const l of LOTS) {
-    const hx = l.w / 2 + wide, hz = l.d / 2 + wide; if (Math.abs(l.x - ax) > hx + 16 || Math.abs(l.z - az) > hz + 16) continue; let t0 = 0, t1 = 1;
-    if (Math.abs(dx) < 1e-6) { if (Math.abs(ax - l.x) > hx) continue; } else { const a = (l.x - hx - ax) / dx, b = (l.x + hx - ax) / dx; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
-    if (Math.abs(dz) < 1e-6) { if (Math.abs(az - l.z) > hz) continue; } else { const a = (l.z - hz - az) / dz, b = (l.z + hz - az) / dz; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
-    if (t1 >= t0) free = Math.min(free, t0);
-  }
-  return free;
-}
-
 /** The three views while driving. Heavy like a camera car: it follows a moment late and swings a little wide. */
 export class PlayerCamera {
+  constructor(private bed: Bed = STREET) {}
   mode: CameraMode = 'chase';
   /** Of the car being driven, when known: the bonnet view sits exactly there. */
   anchors: Partial<CarModel['anchors']> | null = null;
   private yaw = 0; private orbit = { yaw: 0, pitch: 0 }; private near = 1; private lens = 1; private free = 1; private lift = 0; private pull = 0; private lead = 0; private idle = 99; private last = new THREE.Vector3(NaN, 0, 0); private cut = true;
   private at = new THREE.Vector3(); private to = new THREE.Vector3(); private up = new THREE.Vector3(); private turned = new THREE.Quaternion(); private euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  /** The slope of the road, a moment late. */
+  private slope = 0;
 
   next() { this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]; this.orbit.yaw = this.orbit.pitch = 0; this.idle = 99; this.cut = true; }
   /** The mouse, in pixels. */
@@ -37,7 +29,7 @@ export class PlayerCamera {
   update(dt: number, s: CarState, camera: THREE.PerspectiveCamera, f: Frame) {
     if (!(this.last.distanceTo(s.position) < 6)) this.cut = true; this.last.copy(s.position);
     const o = this.orbit, moving = Math.abs(s.speed), cut = this.cut; this.cut = false;
-    if (cut) { this.yaw = s.yaw; this.free = 1; this.lift = this.pull = 0; this.lead = s.speed; }
+    if (cut) { this.yaw = s.yaw; this.free = 1; this.lift = this.pull = 0; this.lead = s.speed; this.slope = Math.tan(s.climb ?? 0); } this.slope = damp(this.slope, Math.tan(s.climb ?? 0), 0.35, dt);
     // After a look around it goes home by itself; sooner when driving on, late when parked for the view.
     this.idle += dt; if (this.idle > (moving > 1 ? 2.6 : 12)) { const w = smooth(0, 1.6, this.idle - (moving > 1 ? 2.6 : 12)), full = Math.round(o.yaw / (Math.PI * 2)) * Math.PI * 2; o.yaw = full + damp(o.yaw - full, 0, 1.1 / Math.max(w, 0.02), dt); o.pitch = damp(o.pitch, 0, 1.1 / Math.max(w, 0.02), dt); }
     this.yaw += turn(this.yaw, s.yaw) * (1 - Math.pow(0.5, dt / 0.27)); this.lead = damp(this.lead, s.speed, 0.42, dt); this.pull = clamp((s.speed - this.lead) * 0.2, -0.35, 0.55);
@@ -53,18 +45,20 @@ export class PlayerCamera {
     if (chase) { const base = Math.atan2(CHASE.high - CHASE.aim, CHASE.back); far = CHASE.back * this.near + this.pull * home; rise = clamp(base + o.pitch, -0.1, 1.25); yaw = this.yaw + o.yaw; to.set(s.position.x - sin * CHASE.ahead * home, CHASE.aim - 0.2 * (1 - home) + s.heave * 0.5, s.position.z - cos * CHASE.ahead * home); }
     else { const side = LOW.side, back = LOW.back; far = Math.hypot(side, back) * (0.35 + 0.65 * this.near); rise = clamp(0.012 + o.pitch, -0.03, 1.2); yaw = s.yaw + turn(s.yaw, this.yaw) * 0.35 + Math.atan2(side, back) + o.yaw; const h = 0.55 + 0.45 * home; to.set(s.position.x - sin * 5.4 * home + cos * LOW.across * home, 0.78 * h + 0.12, s.position.z - cos * 5.4 * home - sin * LOW.across * home); }
     const flat = Math.cos(rise) * far; at.set(s.position.x + Math.sin(yaw) * flat, (chase ? CHASE.aim : LOW.high) + Math.sin(rise) * far, s.position.z + Math.cos(yaw) * flat);
+    // On a hill the camera stands on the same slope as the car, and never in the ground behind a crest.
+    if (this.bed.open) { const back = (at.x - s.position.x) * sin + (at.z - s.position.z) * cos, front = (to.x - s.position.x) * sin + (to.z - s.position.z) * cos; at.y += s.position.y - back * this.slope; to.y += s.position.y - front * this.slope; at.y = Math.max(at.y, this.bed.height(at.x, at.z) + 0.34); }
     // Never through a house: in quickly, out again slowly.
-    const free = Math.max(0.36, sight(s.position.x, s.position.z, at.x, at.z)); this.free = cut || free < this.free ? damp(this.free, free, cut ? 1e-4 : 0.05, dt) : damp(this.free, free, 0.7, dt); const k = Math.min(this.free, free < 0.99 ? free + 0.02 : 1); at.x = s.position.x + (at.x - s.position.x) * k; at.z = s.position.z + (at.z - s.position.z) * k; if (k < 1) at.y += (1 - k) * 0.9;
+    const free = Math.max(0.36, this.bed.sight(s.position.x, s.position.z, at.x, at.z)); this.free = cut || free < this.free ? damp(this.free, free, cut ? 1e-4 : 0.05, dt) : damp(this.free, free, 0.7, dt); const k = Math.min(this.free, free < 0.99 ? free + 0.02 : 1); at.x = s.position.x + (at.x - s.position.x) * k; at.z = s.position.z + (at.z - s.position.z) * k; if (k < 1) at.y += (1 - k) * 0.9;
     // Over other cars rather than through them.
-    let up = 0; if (at.y < 2.2) for (const v of f.vehicles) if (Math.abs(v.x - at.x) + Math.abs(v.z - at.z) < 7) up = Math.max(up, (2.15 - at.y) * (1 - smooth(0.15, 1.1, pointBox(at.x, at.z, v)))); this.lift = cut ? up : damp(this.lift, up, up > this.lift ? 0.14 : 0.6, dt); at.y = Math.max(0.3, at.y + this.lift);
+    let up = 0; if (at.y < 2.2 && !this.bed.open) for (const v of f.vehicles) if (Math.abs(v.x - at.x) + Math.abs(v.z - at.z) < 7) up = Math.max(up, (2.15 - at.y) * (1 - smooth(0.15, 1.1, pointBox(at.x, at.z, v)))); this.lift = cut ? up : damp(this.lift, up, up > this.lift ? 0.14 : 0.6, dt); at.y = Math.max(this.bed.open ? -Infinity : 0.3, at.y + this.lift);
     camera.up.set(0, 1, 0); camera.position.copy(at); camera.lookAt(to);
   }
 
   /** On the car itself: moves with the body, but the head stays calmer than the springs. */
   private inside(s: CarState, dt: number, camera: THREE.PerspectiveCamera): number {
     const o = this.orbit, a = this.anchors?.bonnet ?? this.anchors?.eye, { at, up } = this; if (a) up.copy(a); else up.set(0, 1.19, -0.62);
-    this.turned.setFromEuler(this.euler.set(s.pitch, s.yaw, -s.roll)); at.copy(up).applyQuaternion(this.turned); camera.position.set(s.position.x + at.x, at.y + s.heave, s.position.z + at.z); void dt;
+    this.turned.setFromEuler(this.euler.set(s.pitch + (s.climb ?? 0), s.yaw, -s.roll + (s.bank ?? 0))); at.copy(up).applyQuaternion(this.turned); camera.position.set(s.position.x + at.x, s.position.y + at.y + s.heave, s.position.z + at.z); void dt;
     // A little into the bend, as a driver looks.
-    camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.euler.set(s.pitch * 0.55 - 0.05 - o.pitch, s.yaw + s.steer * 0.22 + o.yaw, -s.roll * 0.6)); return 50 * this.lens;
+    camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.euler.set(s.pitch * 0.55 - 0.05 - o.pitch + (s.climb ?? 0), s.yaw + s.steer * 0.22 + o.yaw, -s.roll * 0.6 + (s.bank ?? 0))); return 50 * this.lens;
   }
 }

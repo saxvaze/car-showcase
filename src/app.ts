@@ -1,10 +1,11 @@
 import { CARS, CATEGORIES } from './car';
-import { type City, createCity } from './city';
+import { createCity } from './city';
 import { AVENUES, STREETS, START } from './city/plan';
 import { Engine, QUALITY } from './core/engine';
 import { clamp, damp } from './core/math';
 import { Beat, Pace } from './core/pace';
-import type { CarLights, CarModel, Controls, MapEntry, Quality } from './core/types';
+import type { Driver, Place, Roads } from './core/place';
+import type { CarEntry, CarLights, CarModel, Controls, MapEntry, Quality } from './core/types';
 import { PlayerCamera, type CameraMode } from './drive/cameras';
 import { Drive } from './drive/car';
 import { Input } from './drive/input';
@@ -15,7 +16,10 @@ import { Cinema } from './motion/cinema';
 import { GarageCamera } from './motion/garage';
 import { Ui } from './ui';
 
-export const MAPS: MapEntry[] = [{ id: 'midnight', name: 'Midnight City', place: 'New York, after the rain', line: 'Four avenues, one square that never goes dark, and a river at the end of every street.' }];
+export const MAPS: MapEntry[] = [{ id: 'midnight', name: 'Midnight City', place: 'New York, after the rain', line: 'Four avenues, one square that never goes dark, and a river at the end of every street.' },
+  { id: 'country', name: 'The Long Road', place: 'Far from the city, a clear afternoon', line: 'Eight kilometres of quiet asphalt: a golden valley, a glacier lake, a pass, a forest, and home over green hills.' }];
+/** Who builds which map. The country is fetched only when somebody drives there. */
+const BUILD: Record<string, (engine: Engine, entry: CarEntry, paint: string, tell: (share: number, label: string) => void) => Promise<Place>> = { midnight: createCity, country: async (...a) => (await import('./country')).createCountry(...a) };
 
 /** What the player chose last time. */
 const keep = { get: (k: string) => { try { return localStorage.getItem('chrome-hour.' + k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem('chrome-hour.' + k, v); } catch { /* a private window */ } } };
@@ -28,6 +32,9 @@ export function placeAt(x: number, z: number): string {
   return a && s ? `${a.name} & ${s.name}` : ((a ?? s)?.name ?? '');
 }
 
+/** What the city tells about its streets. */
+const STREETS_OF_CITY: Roads = { start: START, nameAt: placeAt, driver: () => new Pilot(), dark: true };
+
 type Mode = 'opening' | 'title' | 'garage' | 'maps' | 'loading' | 'drive' | 'photo' | 'menu' | 'problem';
 
 /** From the first picture to the drive: which screen is on, and what runs behind it. */
@@ -37,7 +44,9 @@ export class App {
   readonly ui: Ui;
   mode: Mode = 'opening';
   garage!: Garage; showCar!: CarModel; showroom!: GarageCamera;
-  city: City | null = null; drive: Drive | null = null; cinema: Cinema | null = null; cam = new PlayerCamera(); private pilot = new Pilot();
+  /** The map in use, and every map that was built: going back to one is a matter of a moment. */
+  city: Place | null = null; private places = new Map<string, Place>(); private films = new Map<Place, Cinema>();
+  drive: Drive | null = null; cinema: Cinema | null = null; cam = new PlayerCamera(); private pilot: Driver | null = null;
   /** The car drives itself and is filmed. */
   film = false;
   private carId = CARS[0].id; private paint = CARS[0].paints[0].id; private lamps = true;
@@ -49,7 +58,7 @@ export class App {
   constructor(readonly engine: Engine, host: HTMLElement) {
     this.ui = new Ui(host, { categories: CATEGORIES, cars: CARS, maps: MAPS }, {
       ready: () => { this.sound.unlock(); this.go('garage'); }, car: (id) => void this.choose(id), paint: (id) => { this.paint = id; keep.set('paint', id); this.showCar.setPaint(id); }, view: (v) => this.showroom.goTo(v),
-      toMaps: () => this.go('maps'), toGarage: () => this.go('garage'), drive: () => void this.enter(), resume: () => this.go(this.city && this.mode === 'menu' ? 'drive' : this.mode), quit: () => this.go('garage'), menu: () => this.go('menu'),
+      toMaps: () => this.go('maps'), toGarage: () => this.go('garage'), drive: (id) => void this.enter(id), resume: () => this.go(this.city && this.mode === 'menu' ? 'drive' : this.mode), quit: () => this.go('garage'), menu: () => this.go('menu'),
       quality: (q) => this.setQuality(q), volume: (v) => { this.sound.volume = v; keep.set('volume', String(v)); }, camera: (name) => { if (name === 'cinema') this.setFilm(true); else { this.setFilm(false); this.cam.mode = name as CameraMode; } },
     });
     for (const m of MAPS) this.ui.mapPicture(m.id, `${import.meta.env.BASE_URL}${m.id}.jpg`);
@@ -87,21 +96,23 @@ export class App {
     if (mode === 'title') this.ui.title();
     if (mode === 'garage') { if (this.film) this.setFilm(false); this.sound.horn(false); if (was === 'menu') { this.fade = 0; this.showCar.setPaint(this.paint); } if (was !== 'maps') this.showroom.goTo('whole', 2.6); this.ui.garage(); }
     if (mode === 'maps') this.ui.maps();
-    if (mode === 'photo') { const c = this.city!.world.camera.position, s = this.drive!.state.position, dx = c.x - s.x, dz = c.z - s.z, flat = Math.hypot(dx, dz); this.orbit = { yaw: Math.atan2(dx, dz), pitch: clamp(Math.atan2(c.y - 0.75, flat), 0.02, 1.2), far: clamp(flat, 3.4, 13) }; }
+    if (mode === 'photo') { const c = this.city!.world.camera.position, s = this.drive!.state.position, dx = c.x - s.x, dz = c.z - s.z, flat = Math.hypot(dx, dz); this.orbit = { yaw: Math.atan2(dx, dz), pitch: clamp(Math.atan2(c.y - s.y - 0.75, flat), 0.02, 1.2), far: clamp(flat, 3.4, 13) }; }
   }
 
-  private setFilm(on: boolean) { if (on === this.film || !this.cinema) return; this.film = on; this.ui.cinema(on); if (on) { this.pilot = new Pilot(); this.cinema.start(this.drive!.state); } else this.cinema.stop(); }
-  private setQuality(q: Quality) { keep.set('quality', q); this.engine.quality = q; this.pace = new Pace(); this.engine.ease = 1; for (const w of [this.garage.world, this.city?.world]) if (w) w.mirror.scale = QUALITY[q].mirror; }
+  private setFilm(on: boolean) { if (on === this.film || !this.cinema) return; this.film = on; this.ui.cinema(on); if (on) { this.pilot = this.roads.driver(); this.cinema.start(this.drive!.state); } else this.cinema.stop(); }
+  private setQuality(q: Quality) { keep.set('quality', q); this.engine.quality = q; this.pace = new Pace(); this.engine.ease = 1; for (const w of [this.garage.world, ...[...this.places.values()].map((p) => p.world)]) w.mirror.scale = QUALITY[q].mirror; }
 
-  /** Builds the city behind the loading screen the first time; after that it is simply there. */
-  private async enter() {
-    if (this.mode === 'loading') return; this.go('loading');
-    if (!this.city) {
+  private get roads(): Roads { return this.city?.roads ?? STREETS_OF_CITY; }
+  /** Builds the map behind the loading screen the first time; after that it is simply there. */
+  private async enter(id = MAPS[0].id) {
+    if (this.mode === 'loading') return; this.go('loading'); const entry = CARS.find((c) => c.id === this.carId)!, old = this.places.get(id);
+    if (!old) {
       this.ui.loading(0, 'Opening the garage door');
-      try { this.city = await createCity(this.engine, CARS.find((c) => c.id === this.carId)!, this.paint, (share, label) => this.ui.loading(share, label)); } catch (e) { console.error(e); this.mode = 'problem'; this.ui.problem('The city did not open', 'Something went wrong while it was being built. Reload the page to try again.'); return; }
-      this.cinema = new Cinema(this.city.world); this.city.people.onFlash = (at) => this.sound.shutter(at);
-    } else await this.city.setCar(CARS.find((c) => c.id === this.carId)!, this.paint);
-    this.drive = new Drive(this.city.entry.size, this.city.entry.nature); this.cinema!.anchors = this.city.car.anchors; this.drive.reset(START.x, START.z, START.yaw); this.cam = new PlayerCamera(); this.cam.anchors = this.city.car.anchors; this.lamps = true; this.fade = 0; this.last = performance.now(); this.go('drive');
+      try { this.city = await BUILD[id](this.engine, entry, this.paint, (share, label) => this.ui.loading(share, label)); } catch (e) { console.error(e); this.mode = 'problem'; this.ui.problem(`${MAPS.find((m) => m.id === id)!.name} did not open`, 'Something went wrong while it was being built. Reload the page to try again.'); return; }
+      this.places.set(id, this.city); this.films.set(this.city, new Cinema(this.city.world, this.roads.stage)); if (this.city.people) this.city.people.onFlash = (at) => this.sound.shutter(at);
+    } else { this.city = old; await old.setCar(entry, this.paint); }
+    const { start, bed, dark } = this.roads; this.cinema = this.films.get(this.city)!;
+    this.drive = new Drive(this.city.entry.size, this.city.entry.nature, bed); this.cinema.anchors = this.city.car.anchors; this.drive.reset(start.x, start.z, start.yaw); this.cam = new PlayerCamera(bed); this.cam.anchors = this.city.car.anchors; this.lamps = dark; this.fade = 0; this.last = performance.now(); this.go('drive');
   }
 
   /** A photo that nobody turns is finished after a moment, and so is the street behind the menu. They are not drawn again then: single glints on the wet road would twinkle, and the computer may rest. */
@@ -121,23 +132,23 @@ export class App {
   }
 
   private ride(dt: number) {
-    const { world, car, lights } = this.city!, d = this.drive!, s = d.state, f = world.frame, live = this.mode === 'drive', turn = this.film ? this.pilot.indicators() : { left: false, right: false };
+    const { world, car, lights } = this.city!, d = this.drive!, s = d.state, f = world.frame, live = this.mode === 'drive', turn = this.film && this.pilot ? this.pilot.indicators() : { left: false, right: false };
     if (live) {
-      const byHand = this.input.controls(), c: Controls = this.film ? this.pilot.controls(s, f) : byHand; d.step(Math.min(dt, 0.05), c, f.vehicles, f.walkers); f.car = s; f.focus.copy(s.position);
+      const byHand = this.input.controls(), c: Controls = this.film && this.pilot ? this.pilot.controls(s, f) : byHand; d.step(Math.min(dt, 0.05), c, f.vehicles, f.walkers); f.car = s; f.focus.copy(s.position);
       const blink = f.t % 0.8 < 0.45, on: CarLights = { head: this.lamps, brake: s.brake > 0.05, reverse: s.reverse, left: turn.left && blink, right: turn.right && blink };
-      car.root.position.copy(s.position); car.root.rotation.y = s.yaw; car.pose(s); car.setLights(on); car.update?.(f); lights.update(s, on, world.camera.position);
+      car.root.position.copy(s.position); car.root.rotation.set(s.climb ?? 0, s.yaw, s.bank ?? 0, 'YXZ'); car.pose(s); car.setLights(on); car.update?.(f); lights.update(s, on, world.camera.position);
       if (this.film) this.cinema!.update(dt, s, f); else this.cam.update(dt, s, world.camera, f);
-      this.ui.hud({ kmh: Math.abs(s.speed) * 3.6, gear: s.reverse ? 'R' : 'D', place: placeAt(s.position.x, s.position.z), camera: this.cam.mode, cinema: this.film, lights: this.lamps });
+      this.ui.hud({ kmh: Math.abs(s.speed) * 3.6, gear: s.reverse ? 'R' : 'D', place: this.roads.nameAt(s.position.x, s.position.z), camera: this.cam.mode, cinema: this.film, lights: this.lamps });
     } else if (this.mode === 'photo') { this.input.controls(); this.photo(dt); } else this.rest(dt, '');
     if (live) this.still.since = 0;
     if (!this.finished) { world.view.u.fade.value = this.fade; world.update(dt, !live); world.render(live ? dt : 1 / 60, live); }
-    this.sound.update(dt, s, f, { train: this.city!.train, muted: !live, ...turn });
+    this.sound.update(dt, s, f, { train: this.city!.train, muted: !live, ...turn, ...this.roads.heard?.(s) });
   }
 
   /** The world stands still and the camera walks round the car. */
   private photo(dt: number) {
     const { camera: c, view } = this.city!.world, s = this.drive!.state.position, o = this.orbit, flat = Math.cos(o.pitch) * o.far; this.rest(dt, `${o.yaw} ${o.pitch} ${o.far}`);
-    c.position.set(s.x + Math.sin(o.yaw) * flat, Math.max(0.24, 0.75 + Math.sin(o.pitch) * o.far), s.z + Math.cos(o.yaw) * flat); c.lookAt(s.x, 0.72, s.z); if (c.fov !== 34) { c.fov = 34; c.updateProjectionMatrix(); }
+    c.position.set(s.x + Math.sin(o.yaw) * flat, 0, s.z + Math.cos(o.yaw) * flat); c.position.y = Math.max((this.roads.bed?.height(c.position.x, c.position.z) ?? 0) + 0.24, s.y + 0.75 + Math.sin(o.pitch) * o.far); c.lookAt(s.x, s.y + 0.72, s.z); if (c.fov !== 34) { c.fov = 34; c.updateProjectionMatrix(); }
     Object.assign(view.look.focus, { size: 2, at: o.far - 0.6, range: 9 });
   }
 

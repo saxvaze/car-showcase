@@ -118,6 +118,8 @@ export interface CarState {
   spin: number;
   /** The body on its springs: radians and metres. Nose up is +pitch, leaning to the right is +roll. */
   pitch: number; roll: number; heave: number;
+  /** How the road lies under it where it is not flat, radians: uphill is +climb, the right side higher is +bank. */
+  climb?: number; bank?: number;
   throttle: number; brake: number; reverse: boolean;
   /** 0..1 idle to full. */
   rpm: number; gear: number;

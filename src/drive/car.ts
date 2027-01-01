@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { clamp, damp, smooth } from '../core/math';
 import type { CarModel, CarState, Controls, Nature, Obstacle } from '../core/types';
-import { apart, boxKerb, footprint, hit, kerb, pointBox, type Box } from './shape';
+import { type Bed, STREET } from './bed';
+import { apart, footprint, hit, pointBox, type Box } from './shape';
 
 /**
  * How two tonnes of 1959 Cadillac move: a lazy V8, a slipping automatic, springs like a sofa.
@@ -15,21 +16,13 @@ export const NATURE: Nature = { pull: 1, brake: 1, soft: 1, idle: 470, full: 270
 const BACK = 3.4, LOCK = 0.55, SIDEWAYS = 3;
 /** Full brakes and what the car dares to do by itself, m/s2. */
 export const BRAKE = 5.4;
-const GUARD = 7.2;
+const GUARD = 7.2, GRAVITY = 9.81;
 
 /** What the engine gives at full throttle, and what the car loses by itself, in m/s2. The film driver needs them too. */
 export const pull = (v: number) => 3.55 * (1 - 0.36 * clamp(v / TOP, 0, 1));
 export const drag = (v: number, throttle: number) => 0.16 + 0.028 * v + 0.0012 * v * v + (0.24 + 0.022 * v) * (1 - smooth(0, 0.08, throttle));
 /** The most the wheels turn at a speed: full lock when parking, a finger's width when cruising. */
 export const lockAt = (v: number, wheelbase: number) => Math.min(LOCK, Math.atan((SIDEWAYS * wheelbase) / Math.max(v * v, 0.01)));
-
-/** Metres the road lies higher or lower here: long waves, patches, and now and then a manhole. */
-export function bumps(x: number, z: number): number {
-  let h = 0.005 * Math.sin(z * 0.62 + x * 0.3) + 0.004 * Math.sin(x * 0.71 - z * 0.27 + 2) + 0.0022 * Math.sin((x + z) * 1.7) * Math.sin(z * 0.9 - x * 1.3);
-  const cx = Math.floor(x / 3.6), cz = Math.floor(z / 13), n = Math.sin(cx * 127.1 + cz * 311.7) * 43758.5453, r = n - Math.floor(n);
-  if (r < 0.42) { const dx = x - (cx + 0.3 + r) * 3.6, dz = z - (cz + 0.25 + r * 1.2) * 13; h -= 0.02 * Math.exp(-(dx * dx + dz * dz) / 0.16); }
-  return h;
-}
 
 const enum F { x, z, yaw, v, steer, spin, pitch, roll, heave, throttle, brake, rpm, count }
 
@@ -44,15 +37,16 @@ export class Drive {
   private rest = 0; private wish = 0; private push = 0; private pedal = 0; private turbine = 0; private shift = 1; private gear = 1; private reverse = false; private stood = 0; private fresh = false; private held = 0;
   private need = 0; private needPeople = 0; private tick = 0; private surge = 0; private sway = 0;
   private dPitch = 0; private dRoll = 0; private dHeave = 0; private lie = [0, 0, 0];
+  /** Metres up per metre ahead, where the road is not flat. */ private rise = 0;
   private near: Obstacle[] = []; private folk: Obstacle[] = [];
   private at: Box = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0 }; private there: Box = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0 };
 
-  constructor(readonly size: CarModel['size'], own: Partial<Nature> = {}) { this.nature = { ...NATURE, ...own }; this.state.size = size; this.state.nature = this.nature; this.body = { x: 0, z: 0, yaw: 0, halfW: size.width / 2, halfL: size.length / 2, speed: 0 }; }
+  constructor(readonly size: CarModel['size'], own: Partial<Nature> = {}, readonly bed: Bed = STREET) { this.nature = { ...NATURE, ...own }; this.state.size = size; this.state.nature = this.nature; this.body = { x: 0, z: 0, yaw: 0, halfW: size.width / 2, halfL: size.length / 2, speed: 0 }; }
 
   /** Puts it down, at rest unless told to roll already. */
   reset(x: number, z: number, yaw: number, speed = 0) {
     const n = this.now; n.fill(0); n[F.x] = x; n[F.z] = z; n[F.yaw] = yaw; n[F.v] = speed; this.gear = speed > 6 ? 2 : 1; n[F.rpm] = speed / 9; this.was.set(n);
-    this.rest = this.wish = this.push = this.pedal = this.stood = this.held = this.need = this.needPeople = this.surge = this.sway = this.dPitch = this.dRoll = this.dHeave = this.tick = 0; this.turbine = n[F.rpm]; this.shift = 1; this.reverse = this.fresh = this.guarding = false; this.show(1);
+    this.rest = this.wish = this.push = this.pedal = this.stood = this.held = this.need = this.needPeople = this.surge = this.sway = this.dPitch = this.dRoll = this.dHeave = this.tick = 0; this.turbine = n[F.rpm]; this.shift = 1; if (this.bed.open) this.climb(); this.reverse = this.fresh = this.guarding = false; this.show(1);
   }
 
   step(dt: number, controls: Controls, obstacles: Obstacle[], walkers: Obstacle[]) {
@@ -66,7 +60,15 @@ export class Drive {
   private show(k: number) {
     const a = this.was, b = this.now, s = this.state, mix = (i: number) => a[i] + (b[i] - a[i]) * k;
     s.position.set(mix(F.x), 0, mix(F.z)); s.yaw = mix(F.yaw); s.speed = mix(F.v); s.steer = mix(F.steer); s.spin = mix(F.spin); s.pitch = mix(F.pitch); s.roll = mix(F.roll); s.heave = mix(F.heave); s.throttle = mix(F.throttle); s.brake = mix(F.brake); s.rpm = mix(F.rpm);
-    s.reverse = this.reverse; s.gear = this.reverse ? -1 : this.gear; footprint(this.size, s.position.x, s.position.z, s.yaw, this.body); this.body.speed = s.speed;
+    if (this.bed.open) this.lie3d(s); s.reverse = this.reverse; s.gear = this.reverse ? -1 : this.gear; footprint(this.size, s.position.x, s.position.z, s.yaw, this.body); this.body.speed = s.speed;
+  }
+
+  /** How steep the road is under the car, along its way. */
+  private climb() { const n = this.now, L = this.size.wheelbase, dx = (Math.sin(n[F.yaw]) * L) / 2, dz = (Math.cos(n[F.yaw]) * L) / 2; this.rise = (this.bed.height(n[F.x] - dx, n[F.z] - dz) - this.bed.height(n[F.x] + dx, n[F.z] + dz)) / L; }
+  /** Puts the car on its four wheels: height, nose up or down, one side higher. */
+  private lie3d(s: CarState) {
+    const { wheelbase: L, track: T } = this.size, sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), { x, z } = s.position, at = (r: number, b: number) => this.bed.height(x + r * cos + b * sin, z - r * sin + b * cos);
+    const fl = at(-T / 2, -L / 2), fr = at(T / 2, -L / 2), rl = at(-T / 2, L / 2), rr = at(T / 2, L / 2); s.position.y = (fl + fr + rl + rr) / 4; s.climb = Math.atan((fl + fr - rl - rr) / (2 * L)); s.bank = Math.atan((fr + rr - fl - rl) / (2 * T));
   }
 
   private advance(c: Controls) {
@@ -84,7 +86,7 @@ export class Drive {
     n[F.steer] += clamp(aim - n[F.steer], -rate, rate);
 
     // What is in the way? Looked at 30 times a second.
-    if (this.tick++ % 4 === 0) this.watch(aim, dir, go);
+    if (this.tick++ % 4 === 0) { this.watch(aim, dir, go); if (this.bed.open) this.climb(); }
     const people = this.needPeople, hard = this.need; this.guarding = v > 0.02 ? people > (this.guarding ? 0.6 : 1.8) || hard > (this.guarding ? 1 : 2.4) : people > 50 || hard > 50;
     const guard = this.guarding ? Math.min(GUARD, Math.max(people, hard) * 1.06 + 0.1) : 0;
 
@@ -101,7 +103,8 @@ export class Drive {
     this.pedal = damp(this.pedal, stop, 0.055, H); const hand = c.handbrake ? 3.1 : 0, foot = this.pedal * BRAKE * this.nature.brake;
     n[F.brake] = guard > 0 ? Math.max(this.pedal, clamp(guard / BRAKE, 0.3, 1)) : this.pedal;
     const lose = Math.max(foot + hand, guard) + drag(v, this.push), s = v0 === 0 ? dir : Math.sign(v0);
-    let next = v0 + force * dir * H; next = s > 0 ? Math.max(Math.min(next, 0), next - lose * H) : Math.min(Math.max(next, 0), next + lose * H);
+    // Uphill costs, downhill gives. Standing still with no foot on any pedal the gearbox holds it.
+    const hill = this.rise && (!still || go > 0) ? this.rise * GRAVITY * H : 0; let next = v0 + force * dir * H - hill; next = s > 0 ? Math.max(Math.min(next, 0), next - lose * H) : Math.min(Math.max(next, 0), next + lose * H);
     if (guard > 0 && v < 0.05) next = 0;
     this.move(next); this.sink(v0);
   }
@@ -122,7 +125,7 @@ export class Drive {
     }
     if (touched && next !== 0) {
       // Only what is left of the way forward counts as speed, and scraping along costs a little.
-      const got = (-(n[F.x] - x0) * Math.sin(yaw0) - (n[F.z] - z0) * Math.cos(yaw0)) / H, s = Math.sign(next); next = s * clamp(got * s, 0, Math.abs(next)); next -= Math.min(Math.abs(next), 0.5 * H) * s;
+      const got = (-(n[F.x] - x0) * Math.sin(yaw0) - (n[F.z] - z0) * Math.cos(yaw0)) / H, s = Math.sign(next); next = s * clamp(got * s, 0, Math.abs(next)); next -= Math.min(Math.abs(next), (this.bed.open ? 1.3 : 0.5) * H) * s;
     }
     n[F.v] = next; n[F.spin] += (next * H) / this.size.wheelRadius;
   }
@@ -132,7 +135,7 @@ export class Drive {
     const n = this.now, b = this.at; let any = false;
     for (let round = 0; round < 6; round++) {
       let moved = false; footprint(this.size, n[F.x], n[F.z], n[F.yaw], b);
-      const d = boxKerb(b); if (d < 0) { this.shove(-d, hit.x, hit.z, hit.nx, hit.nz); moved = true; }
+      const d = this.bed.boxKerb(b); if (d < 0) { this.shove(-d, hit.x, hit.z, hit.nx, hit.nz); moved = true; }
       for (const o of this.near) {
         footprint(this.size, n[F.x], n[F.z], n[F.yaw], b); if (Math.abs(o.x - b.x) + Math.abs(o.z - b.z) > 9) continue;
         const e = apart(b, o); if (e < 0) { touch(b, o, hit.nx, hit.nz); this.shove(-e, hit.x, hit.z, hit.nx, hit.nz); moved = true; }
@@ -149,7 +152,7 @@ export class Drive {
   /** Looks along the way it is about to go and works out how hard it has to brake by itself. */
   private watch(aim: number, dir: number, go: number) {
     const n = this.now, v = Math.abs(n[F.v]), way = v > 0.04 ? Math.sign(n[F.v]) : dir, reach = (v * v) / 4.6 + 2.2;
-    this.needPeople = 0; const a = this.sweep(n[F.steer], way, reach, v, true); this.need = a;
+    this.needPeople = this.need = 0; if (this.bed.open && !this.near.length && !this.folk.length) return; const a = this.sweep(n[F.steer], way, reach, v, true); this.need = a;
     // About to steer clear of it? Then there is no reason to brake.
     if (a > 1 && Math.abs(aim - n[F.steer]) > 0.01) this.need = Math.min(a, this.sweep(aim, way, reach, v, false));
     // Boxed in at both ends with the pedal down: then it may creep until it really touches, so that nothing is ever a trap.
@@ -159,7 +162,7 @@ export class Drive {
   private sweep(steer: number, way: number, reach: number, v: number, people: boolean): number {
     const n = this.now, { size, there: b } = this, L = size.wheelbase, bend = Math.tan(steer) / L, crowd = people && this.folk.length > 0; let need = 0, yaw = n[F.yaw], x = n[F.x] + (Math.sin(yaw) * L) / 2, z = n[F.z] + (Math.cos(yaw) * L) / 2;
     for (let s = 0, i = 0; s < reach && i < 90; i++) {
-      footprint(size, x - (Math.sin(yaw) * L) / 2, z - (Math.cos(yaw) * L) / 2, yaw, b); let room = boxKerb(b);
+      footprint(size, x - (Math.sin(yaw) * L) / 2, z - (Math.cos(yaw) * L) / 2, yaw, b); let room = this.bed.open ? Infinity : this.bed.boxKerb(b);
       if (room < 0.07) need = Math.max(need, brakeFor(v, 0, s, square(b, way, bend, x, z), 0.2));
       for (const o of this.near) {
         const along = way * o.speed * (Math.sin(o.yaw) * Math.sin(yaw) + Math.cos(o.yaw) * Math.cos(yaw));
@@ -174,7 +177,7 @@ export class Drive {
           const t = k * 0.5 * Math.min(2, s / Math.max(v, 1.5)); if (k && !p.speed) break;
           const c = pointBox(p.x - Math.sin(p.yaw) * p.speed * t, p.z - Math.cos(p.yaw) * p.speed * t, b) - Math.max(p.halfW, p.halfL); if (c < room) room = c;
           if (c < 0.4) { const g = s - 1.1; hit.x = p.x; hit.z = p.z; hit.nx = -hit.nx; hit.nz = -hit.nz; this.needPeople = Math.max(this.needPeople, g > 0.05 ? (v * v) / (2 * g) : square(b, way, bend, x, z) > 0.02 ? 99 : 0); }
-          else if (c < 1.4 && s > 0.3) { const pass = 2.4 + (c - 0.4) * 9; if (v > pass && kerb(p.x, p.z) > 0) this.needPeople = Math.max(this.needPeople, Math.min(4, (v * v - pass * pass) / (2 * s))); }
+          else if (c < 1.4 && s > 0.3) { const pass = 2.4 + (c - 0.4) * 9; if (v > pass && this.bed.kerb(p.x, p.z) > 0) this.needPeople = Math.max(this.needPeople, Math.min(4, (v * v - pass * pass) / (2 * s))); }
         }
       }
       const step = clamp(room / 1.7, crowd ? 0.16 : 0.22, crowd ? 0.45 : 2.5), turn = bend * step * way, m = yaw + turn / 2;
@@ -188,7 +191,7 @@ export class Drive {
     const n = this.now, { wheelbase: L, track: T } = this.size, { soft } = this.nature, v = n[F.v], c = Math.cos(n[F.yaw]), s = Math.sin(n[F.yaw]), lie = this.lie;
     this.surge = damp(this.surge, clamp((v - v0) / H, -8, 5), 0.035, H); this.sway = damp(this.sway, (v * v * Math.tan(n[F.steer])) / L, 0.05, H);
     if (v !== 0) {
-      const at = (r: number, b: number) => bumps(n[F.x] + r * c + b * s, n[F.z] - r * s + b * c), fl = at(-T / 2, -L / 2), fr = at(T / 2, -L / 2), rl = at(-T / 2, L / 2), rr = at(T / 2, L / 2);
+      const at = (r: number, b: number) => this.bed.bumps(n[F.x] + r * c + b * s, n[F.z] - r * s + b * c), fl = at(-T / 2, -L / 2), fr = at(T / 2, -L / 2), rl = at(-T / 2, L / 2), rr = at(T / 2, L / 2);
       lie[0] = (fl + fr + rl + rr) / 4; lie[1] = (fl + fr - rl - rr) / (2 * L); lie[2] = (fl + rl - fr - rr) / (2 * T);
     }
     const spring = (x: number, vx: number, to: number, w: number, z: number) => vx + (w * w * (to - x) - 2 * z * w * vx) * H;
