@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { LAYER, type Frame, type Part } from '../core/types';
+import { lens } from './foliage';
 
 /** One shape of a plant or stone: how it looks up to `until` metres from the camera. */
 export interface Level { geometry: THREE.BufferGeometry; material: THREE.Material; until: number }
@@ -38,10 +39,12 @@ export class Crowd implements Part {
 
   update(f: Frame) {
     const { camera, lots, data: d, kind, ball } = this, { levels } = kind, eye = f.eye; this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); for (const l of lots) l.n = 0; this.drawn = 0;
+    // A long lens asks for finer plants further away.
+    const near = Math.min(1.15, Math.max(0.4, Math.tan((camera.fov * Math.PI) / 360) / 0.414)); lens.value = near;
     const last = levels[levels.length - 1].until * this.reach;
     for (let i = 0; i < d.length; i += 8) {
       const x = d[i] - eye.x, z = d[i + 2] - eye.z, y = d[i + 1] - eye.y, off = Math.sqrt(x * x + y * y + z * z); if (off > last) continue; const k = d[i + 3]; ball.center.set(d[i], d[i + 1] + kind.middle * k, d[i + 2]); ball.radius = kind.radius * k; if (!this.frustum.intersectsSphere(ball)) continue; this.drawn++;
-      for (let n = 0; n < lots.length; n++) { const until = levels[n].until * this.reach, soft = until * (1 - BLEND); if (off < until) { const out = off > soft ? (off - soft) / (until - soft) : 0; this.put(lots[n], i, out); if (out > 0 && n + 1 < lots.length) this.put(lots[n + 1], i, out - 1); break; } }
+      for (let n = 0; n < lots.length; n++) { const until = (levels[n].until * this.reach) / (n + 1 < lots.length ? near : 1), soft = until * (1 - BLEND); if (off < until) { const out = off > soft ? (off - soft) / (until - soft) : 0; this.put(lots[n], i, out); if (out > 0 && n + 1 < lots.length) this.put(lots[n + 1], i, out - 1); break; } }
     }
     for (const l of lots) this.send(l);
     // The sun sees all of them round the car, also those behind the camera. They do not move, so the list is made anew only now and then.

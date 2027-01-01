@@ -178,6 +178,19 @@ const JOURNEYS = {
     j.check('the car stays on the ground', fast.low === 0 && fast.high === 0 && wheels.root === 0 && wheels.n === 4 && Math.abs(wheels.low) < 0.02, `height ${fast.low}..${fast.high}, ${wheels.n} tyres, the lowest rubber at ${fix(wheels.low * 1000)} mm`); const bad = await j.js('return qa.bad'); j.check('no broken numbers in any frame', !bad.length, bad.length ? bad.join(' | ') : `${fast.frames} frames`); await j.shot('fast');
   },
 
+  /** The Long Road, as a player would do it: chosen on the map screen, driven, filmed, photographed, and left for the city. */
+  async country(j) {
+    const { b } = j; await j.open(); await b.press('Enter'); await j.until(`app.mode === 'garage'`); await j.click('choose a road'); await j.until(`app.mode === 'maps'`); await j.click('the long road'); await pause(900); j.check('the second map shows its name and its plan', await j.js(`return /the long road/i.test(document.querySelector('.maps').innerText) && document.querySelector('.plan svg').getBoundingClientRect().height > 200`)); await j.shot('maps');
+    const ms = await j.drive(); j.check('the country opens', true, `${fix(ms / 1000)} s`); await pause(900); const car = () => j.js('return qa.car()'), lie = `const C = await import('/src/country/course.ts'), p = app.drive.state.position, n = C.nearest(p.x, p.z, { s: 0, d: 0, off: 0 }), h = app.city.roads.bed.height(p.x, p.z); return { s: n.s, d: n.d, off: p.y - h, y: p.y }`;
+    const a = await car(), from = await j.js(lie); await j.shot('start'); await b.press('w', 3000); const c = await car(), to = await j.js(lie); j.check('W drives off along the road', c.speed > 4 && to.s > from.s + 5, `${fix(c.kmh)} km/h, ${fix(to.s - from.s)} m`); void a;
+    await b.keyDown('w'); await b.press('d', 2600); await b.keyUp('w'); const edge = await j.js(lie); j.check('the edge of the road holds the car', Math.abs(edge.d) < 4.5, `${fix(edge.d, 2)} m from the middle`); await j.shot('edge');
+    await j.js(`const C = await import('/src/country/course.ts'), p = C.at(4200); app.drive.reset(p.x + Math.cos(p.yaw) * 1.75, p.z - Math.sin(p.yaw) * 1.75, p.yaw, 10); app.cam.cut = true`); await pause(700); const hill = await j.js(lie); j.check('the car lies on the hill', Math.abs(hill.off) < 0.25 && hill.y > 20, `${fix(hill.y)} m up, ${fix(hill.off, 2)} m off the road`);
+    for (const view of ['low', 'bonnet', 'chase']) { await b.press('c'); await pause(900); await j.shot('camera-' + view); }
+    await b.press('k'); await pause(9000); const film = await j.js(lie), v = await car(); j.check('the film drives by itself', v.speed > 3 && Math.abs(film.d) < 3, `${fix(v.kmh)} km/h, ${fix(film.d, 2)} m from the middle`); await j.shot('film'); await b.press('k'); await pause(400);
+    await b.press('p'); j.check('P takes a photo', await j.until(`app.mode === 'photo'`, 2000)); await pause(900); await j.shot('photo'); await b.press('p'); await j.until(`app.mode === 'drive'`, 2000); await b.press('Escape'); j.check('Escape opens the menu', await j.until(`app.mode === 'menu'`, 2000)); await pause(600); await j.shot('menu');
+    await j.js(`app.go('garage')`); await pause(600); await j.click('choose a road'); await j.until(`app.mode === 'maps'`); await j.click('midnight city'); await pause(500); const city = await j.drive(); await pause(600); const s = await car(); j.check('the city opens after it, flat again', (await j.js('return app.drive.state.position.y')) === 0 && !!s, `${fix(city / 1000)} s`); await j.shot('city');
+  },
+
   async modes(j) {
     const { b } = j; await j.open(); await j.toCity(); await j.js('await qa.solids(); qa.watch()'); await pause(1200);
     const state = () => j.js('return qa.car()'), eye = () => j.js('return app.city.world.camera.position.toArray()'), rounds = []; await j.counts(rounds, 'first drive');

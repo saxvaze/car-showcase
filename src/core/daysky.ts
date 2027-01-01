@@ -34,14 +34,15 @@ export class DaySky {
       return mix(horizon, zenith, up.mul(1.55).add(0.02).clamp(0, 1).pow(0.58)).add(sunC.mul(md.pow(6).mul(0.05).add(md.pow(48).mul(0.14)).add(md.pow(420).mul(0.5))));
     })();
 
-    const LOW = 1500, HIGH = 3100;
+    const LOW = 1500, HIGH = 3900;
     const density = Fn(([p, fine]: N) => {
       const h = p.y.sub(LOW).div(HIGH - LOW).toVar(), flat = vec3(p.x, 0, p.z);
       const where = texture3D(noise, flat.mul(1 / 21000).add(0.37), 0 as N).r.mul(0.62).add(texture3D(noise, flat.mul(1 / 7600).add(0.11), 0 as N).r.mul(0.38)).toVar();
       // Heaps: a level underside, and the thicker the cloud the higher it towers.
-      const heap = ramp(float(0.66).sub(look.cover * 0.36), float(0.86).sub(look.cover * 0.3), where).toVar(), shape = ramp(0, 0.05, h).mul(ramp(heap.mul(0.95).add(0.06), heap.mul(0.3), h)).toVar();
+      const heap = ramp(float(0.66).sub(look.cover * 0.36), float(0.86).sub(look.cover * 0.3), where).sub(0.07).max(0).toVar(), shape = ramp(0, 0.04, h).mul(ramp(heap.mul(0.95).add(0.06), heap.mul(0.3), h)).toVar();
       const big = texture3D(noise, p.mul(1 / 2700), 0 as N).r, mid = texture3D(noise, p.mul(1 / 880).add(0.3), 0 as N).r, small = texture3D(noise, p.mul(1 / 520), 0 as N).g;
-      return shape.mul(heap.mul(0.62).add(0.4)).sub(float(0.72).sub(big.mul(0.55).add(mid.mul(0.45))).mul(1.15)).sub(small.oneMinus().mul(0.13).mul(fine)).mul(4.2).clamp(0, 1);
+      // The last factor keeps peaks of the noise from hanging in the clear sky as crumbs.
+      return shape.mul(heap.mul(0.62).add(0.4)).sub(float(0.72).sub(big.mul(0.55).add(mid.mul(0.45))).mul(1.15)).sub(small.oneMinus().mul(0.13).mul(fine)).mul(4.2).clamp(0, 1).mul(ramp(0, 0.12, shape));
     });
     const march = Fn(() => {
       const at = uv(), a = at.x.mul(Math.PI * 2), up = at.y.pow(1.9).mul(0.995).add(0.004), flat = up.mul(up).oneMinus().sqrt(), d = vec3(sin(a).mul(flat), up, cos(a).mul(flat)).toVar();

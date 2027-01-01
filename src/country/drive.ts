@@ -38,7 +38,7 @@ export function createBed(land: Land): Bed {
 export function createStage(land: Land, bed: Bed): Stage {
   const f = new Finder(), g: Spot = { x: 0, y: 0, z: 0, yaw: 0, k: 0, rise: 0 }, way = (yaw: number, s: number) => (Math.cos(turn(f.at(s).yaw, yaw)) >= 0 ? 1 : -1);
   return {
-    half: () => 3.9, height: bed.height,
+    half: () => 3.9, height: bed.height, without: ['towers'],
     foresee(x, z, yaw): Ahead {
       const p = f.find(x, z), { s } = p, dir = way(yaw, s), first = at(s, g).yaw, off = Math.abs(turn(first + (dir < 0 ? Math.PI : 0), yaw)); let run = 0, bend = 0;
       for (let m = 8; m <= 240; m += 8) { const t = turn(first, at(s + m * dir, g).yaw); if (Math.abs(t) > 0.34) { bend = Math.sign(t) * dir; break; } run = m; } return { way: 'n', straight: off < 0.2 && p.off < 4, run, bend, halt: Infinity, road: -1e4 };

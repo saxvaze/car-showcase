@@ -42,6 +42,7 @@ export interface Stage {
   /** Middle of the road to where a camera stands beside it, metres. */ half(a: Ahead): number;
   /** Where the car is after that many metres. */ roll(c: Car, metres: number): Car;
   height?(x: number, z: number): number;
+  /** Shots that make no sense here. */ without?: readonly ShotName[];
 }
 export type ShotName = 'low' | 'lead' | 'wheel' | 'bonnet' | 'crane' | 'kerb' | 'tail' | 'long' | 'towers' | 'arc';
 
@@ -112,7 +113,7 @@ const at: Pose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, focus: 0 };
 export function choose(car: Car, ahead: Ahead, vehicles: readonly Obstacle[], line: number, recent: readonly ShotName[], r: () => number, stage: Stage = STREETS_STAGE): Take {
   let best: Take | null = null, most = -Infinity;
   for (const name of Object.keys(SHOTS) as ShotName[]) {
-    const shot = SHOTS[name], want = shot.want(ahead, car.v); if (!want || recent.includes(name) || (shot.fixed && !ahead.straight)) continue;
+    const shot = SHOTS[name], want = shot.want(ahead, car.v); if (!want || stage.without?.includes(name) || recent.includes(name) || (shot.fixed && !ahead.straight)) continue;
     for (const side of line && !shot.neutral ? [line] : [-1, 1]) {
       const take: Take = { shot: name, side, dur: lerp(shot.long[0], shot.long[1], r()), from: { ...car }, ahead, seed: Math.floor(r() * 1e6), stage }; let ok = Infinity;
       if (!shot.bolted) for (let s = 0; s <= take.dur && ok === Infinity; s += 0.5) {
@@ -126,7 +127,7 @@ export function choose(car: Car, ahead: Ahead, vehicles: readonly Obstacle[], li
     }
   }
   // The bonnet is always free: nobody else can be there.
-  return best ?? { shot: recent[0] === 'bonnet' ? 'towers' : 'bonnet', side: line || 1, dur: 5, from: { ...car }, ahead, seed: Math.floor(r() * 1e6), stage };
+  return best ?? { shot: recent[0] !== 'bonnet' ? 'bonnet' : stage.without?.includes('towers') ? 'wheel' : 'towers', side: line || 1, dur: 5, from: { ...car }, ahead, seed: Math.floor(r() * 1e6), stage };
 }
 
 /** Height of the road's plane under the car, carried on to a point near it. */

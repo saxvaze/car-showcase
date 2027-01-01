@@ -28,7 +28,7 @@ export function rockMaterial(ground: Ground): THREE.Material {
     color.assign(mix(color, mix(vec3(0.075, 0.08, 0.02), vec3(0.04, 0.07, 0.012), c.x), ramp(0.35, 0.85, up.add(c.x.sub(0.5).mul(0.9))).mul(kind.x.add(kind.z).clamp(0, 1)).mul(0.9)));
     const snow = ramp(0.6, 0.85, up.add(c.y.sub(0.5).mul(0.7))).mul(ramp(0.62, 0.8, kind.y)).mul(ramp(60, 100, positionWorld.y)); color.assign(mix(color, vec3(0.8, 0.84, 0.9), snow)); color.mulAssign(ramp(-0.08, 0.2, low).mul(0.5).add(0.5));
     const t = texture(rockBump, q.div(3.1)).xy.sub(0.5).mul(2).add(texture(rockBump, q.div(0.9)).xy.sub(0.5).mul(1.3)).mul(snow.oneMinus()).mul(0.75); oN.assign(n.add(vec3(t.x, t.y.mul(0.4), t.y)).normalize()); oR.assign(mix(float(0.86), float(0.6), snow)); return vec4(color, shown());
-  })(); m.alphaTest = 0.5; m.roughnessNode = oR; m.normalNode = cameraViewMatrix.mul(vec4(oN, 0)).xyz.normalize(); m.envMapIntensity = 0; return m as THREE.Material;
+  })(); m.alphaTest = 0.5; m.roughnessNode = oR; m.normalNode = cameraViewMatrix.mul(vec4(oN, 0)).xyz.normalize(); m.envNode = vec3(0); return m as THREE.Material;
 }
 /** What the sun sees of a boulder. */
 export function rockShadow(): THREE.Material { const m = new THREE.MeshBasicNodeMaterial() as N, spot = attribute('spot', 'vec4'); m.positionNode = spot.xyz.add(turned(positionGeometry, attribute('own', 'vec4').x).mul(spot.w)); return m as THREE.Material; }

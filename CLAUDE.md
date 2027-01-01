@@ -1,15 +1,15 @@
 # Chrome Hour
 
-Browser car showcase: choose a car in the garage, choose a city, cruise slowly through a wet city night. three.js 0.188 `WebGPURenderer` + TSL, Vite, strict TypeScript, Vitest. No framework, no other runtime package. The picture comes first; there is nothing to win. Keys, labs and tools: README.md.
+Browser car showcase: choose a car in the garage, choose a map, cruise slowly: a wet city night, or a country road in the sun. three.js 0.188 `WebGPURenderer` + TSL, Vite, strict TypeScript, Vitest. No framework, no other runtime package. The picture comes first; there is nothing to win. Keys, labs and tools: README.md.
 
 **Asked for a new car?** Follow [docs/adding-a-car.md](docs/adding-a-car.md): one folder, one line, one test run. For other things see "Adding things" below.
 
 ## Rules
 - Metres, seconds, radians. Yaw 0 faces -z, x is east, y up, traffic keeps right.
 - Everything is made in code: no downloaded models, textures or sounds, and no brand marks of others on signs. One exception, asked for by the owner: the engines of the Cadillac and the Cobra are recorded with ElevenLabs (docs/sounds.md).
-- The taste: glossy, realistic night, wet streets, metallic paint, warm shop light against blue night, slow and heavy movement. Nothing arcade.
+- The taste: realistic and glossy, metallic paint, slow and heavy movement, nothing arcade. The city: wet streets, warm shop light against blue night. The country: clear sky, dry asphalt that mirrors nothing, and paint that keeps its colour in the sun.
 - Budget at High, 1600x900 on an M4 Pro: 60 fps, GPU under 14 ms of real work, about 420 draws (100 of them tiny, for shadows), about 4 M triangles. A cool, quiet computer matters as much as the frame rate.
-- Look at pictures before calling a visual change done, in at least a bright street (the Square) and a dark one (a side street).
+- Look at pictures before calling a visual change done, in at least a bright street (the Square) and a dark one (a side street); in the country in the valley, at the lake and in the forest.
 - Nothing may allocate in a frame loop. Randomness comes from `rng(seed)` in `core/math.ts`, so every load is the same city.
 - Code style: short modules, plain words for names, a doc comment that says why. Shader code is untyped on purpose (`TSL as any`).
 - Only real cars belong in the garage. The owner had the made-up starter car removed.
@@ -22,6 +22,8 @@ Browser car showcase: choose a car in the garage, choose a city, cruise slowly t
 | `src/car` | the cars one can drive: `assemble.ts` (`Design`), `materials.ts`, `geo.ts` (modelling kit), a folder per car |
 | `src/garage`, `src/motion` | showroom; garage camera (`garage.ts`) and film cameras (`cinema.ts`) |
 | `src/city` | `plan.ts` (the map as numbers, everybody reads it), `street/`, `buildings/`, `signs/`, `light.ts`, `headlamps.ts` |
+| `src/country` | the second map: `course.ts` (the road as numbers, everybody reads it), `heights.ts`, `terrain.ts`, `road.ts`, `grass.ts`, `wild.ts`, `settle.ts` (buildings), `day.ts`, `sun.ts`, `drive.ts` |
+| `src/core/place.ts` | what every map hands to the app (`Place`), and what a road that is not flat adds (`Roads`) |
 | `src/drive` | car physics, input, driving cameras, the film driver, all sound |
 | `src/traffic`, `src/people` | rules (`sim.ts`, `rules.ts`: plain numbers, tested) apart from looks (`models/`, `cast.ts`) |
 | `src/ui` | every screen, plain DOM + CSS over the canvas; `plan.ts` draws the map, `script.ts` the lettering |
@@ -39,8 +41,18 @@ A piece of the world is a `Part { object, bounce?, update?(frame) }`, made by `c
 **Many of one thing.** Merged geometry or instancing with near and far versions; one material for many looks through vertex attributes. Cars behind houses are left out (`behind` in `traffic/models`). `LAYER.FINE`: only the camera sees it. `LAYER.PROBE`: also seen in the car's reflections, so keep it cheap.
 **Car paint.** Metallic base that darkens at flat angles, glinting flakes, clear coat, gaps between panels drawn by the shader from a distance stored in the vertices. Its shine is held back below pure white (`core/shine.ts`, also on traffic): lamps are points to the shader, and a street lamp would burn a white patch into the bonnet.
 
+## The country (`src/country`)
+One round road of 8 km through five scenes (`SCENES`), 3 numbers a place: metres along it, metres off its middle, scene. Everything that stands, grows or is painted asks `course.ts`.
+**Land.** Heights are made on the GPU with an erosion filter, read back once and used by physics, plants and shaders alike. Terrain is a quadtree with skirts. What the sun and sky reach is one baked map (`lightMaps`); near the car three shadow rings (`sun.ts`) take over, and only the first is drawn in every frame.
+**Road.** One material in road space (`road` attribute: along, across): stones, wheel tracks, a drawn sheet of cracks, paint, chippings. It is dry: `envNode` is zero. `envMapIntensity = 0` does not do that, three ignores it for the scene's own surroundings.
+**Grass.** Tiles that are set down again in front of the camera; the shader reads height and kind of meadow from maps. Tufts leave in the order they were made, so a far tile draws fewer (`fewer`) without a visible edge.
+**Trees, shrubs, stones.** `Crowd`: one list for each level of detail, filled by the processor every frame, levels dissolve into each other; far ones are pictures from eight sides with directions, so the sun still models them. A long lens counts as being nearer (`lens`).
+**Buildings.** `Build` nails them board by board; each board has its own number, and the one material works out grain, peeling paint, rust and dirt from it.
+**Sky.** `core/daysky.ts`: clouds marched once while loading. Haze is the `fogNode`.
+**Paint by day.** `probe.gain` and `probe.filter` (`day.ts`) hold back the sky on the car, or it washes the colour out.
+
 ## Physics (`src/drive/car.ts`)
-Own model, no engine: fixed steps of 1/120 s, blended for display. Rear-axle steering geometry, steering angle limited by speed (`lockAt`), a lazy torque curve (`pull`), three gears with a slipping converter, `drag`, body on springs (pitch, roll, heave), long road waves (`bumps`). Kerbs and cars are exact boxes (`shape.ts`); the car slides along them and never enters them. It brakes by itself for people and cars and never moves into a person. Top speed 60 km/h for every car. `NATURE` is the Cadillac; a car's `nature` names what it does differently (pull, brake, soft, idle, full, loud). `CarState` carries `size` and `nature`, so traffic, people, film driver and sound follow the car in use.
+Own model, no engine: fixed steps of 1/120 s, blended for display. Rear-axle steering geometry, steering angle limited by speed (`lockAt`), a lazy torque curve (`pull`), three gears with a slipping converter, `drag`, body on springs (pitch, roll, heave), long road waves (`bumps`). Kerbs and cars are exact boxes (`shape.ts`); the car slides along them and never enters them. It brakes by itself for people and cars and never moves into a person. Top speed 60 km/h for every car. `NATURE` is the Cadillac; a car's `nature` names what it does differently (pull, brake, soft, idle, full, loud). What is under the wheels is a `Bed` (`bed.ts`): `STREET` is flat with kerbs, the country has hills (the car is slower uphill, held by itself at rest) and a soft edge it slides along. `CarState` carries `size` and `nature`, so traffic, people, film driver and sound follow the car in use.
 
 ## Sound (`src/drive/sound.ts`)
 Web Audio only, everything synthesised but the engines: each car has three recorded loops (`TAPES`; rest, rolling, pulling) tuned to one note, faded into each other and played through an exhaust of its own (`Pipe`); the Cadillac is mellow, the Cobra deep and rough. Until they are loaded, or for a car without a `tape`, there are two written loops (easy and working) written bang by bang from a V8's firing order, tyres and wet hiss, wind, city hum, passing cars, the elevated train, horn, indicator relay, camera shutters, a street echo. Loops are written once; frames only move gains, pitches and filters. Silent until the first click (`unlock`). For another written engine change `BANK`, `EACH`, `LATE`; for a recorded one see docs/sounds.md. `/?lab=drive` measures loudness: idle -24, cruise -17 (the Cobra -23 and -15), horn -18 dBFS; the peak stays under -4.
@@ -48,7 +60,7 @@ Web Audio only, everything synthesised but the engines: each car has three recor
 ## Life in the street
 **Traffic.** Lanes, lights and right of way in `traffic/sim.ts`; 14 moving cars plus parked ones, far ones as cheap instances.
 **People.** `people/rules.ts` decides (walk, talk, wait, get out of the way, look, point, photograph, film, wave), `person.ts`/`gait.ts` move a skeleton, `cast.ts` holds four characters in three outfits each.
-**Film (K).** `Pilot` drives a round tour politely, `cinema.ts` picks shots by what lies ahead and what can be seen. Shots are written in the car's own space.
+**Film (K).** `Pilot` drives a round tour politely, `cinema.ts` picks shots by what lies ahead and what can be seen. Shots are written in the car's own space; a `Stage` says what the road ahead is like, `STREETS_STAGE` or the one in `country/drive.ts`, where `RoadPilot` drives.
 
 ## Adding things
 - **A car to drive:** [docs/adding-a-car.md](docs/adding-a-car.md).
@@ -57,10 +69,11 @@ Web Audio only, everything synthesised but the engines: each car has three recor
 - **A sign or a film on a screen:** `ADS` in `city/signs/ads.ts`, its place in `city/signs/plan.ts`. `/?lab=signs`.
 - **A lamp:** `kit.lamps.add({ at, color, power, reach })` before the light is baked, and a glowing surface where it hangs.
 - **A camera shot:** `SHOTS` in `motion/cinema.ts`; `/?lab=cinema`.
-- **A city:** an entry in `MAPS` (`app.ts`), `public/<id>.jpg`, a drawing in `ui/plan.ts`. `createCity` and `city/plan.ts` still know only one city, so the plan has to become a parameter first.
+- **A map:** an entry in `MAPS` and `BUILD` (`app.ts`), `public/<id>.jpg`, a drawing in `ui/plan.ts`, and a function that returns a `Place`.
+- **A building in the country:** a function in `houses.ts` or `works.ts`, its place in `sites.ts`. `/?lab=country`, then `site(3)`; `road(1200)` stands at that metre of the road.
 
 ## Checking
-`npm test` (rules and geometry, about 10 s), `npm run typecheck`, `npm run build`. `node tools/e2e.mjs <journey>` plays the real game in Chrome (`start drive modes settings sizes pace retina quiet fallback swap lost`): run those your change touches, two at a time, but `pace` and `retina` alone. Pictures with real key presses: `node tools/shot.mjs '/?lab=city&at=6,-60,0' shots/x steps.mjs` (`steps.mjs` format at the top of the tool). GPU cost: the same tool with `tools/passes.mjs`; passes overlap on Apple GPUs, so only its merged "busy" number means anything, and `cost().gpu` also counts waiting for the CPU. `node tools/ab.mjs` is the one to trust: with and without a thing by turns, at full clock. Watts do not follow milliseconds: above a certain load the chip changes to a higher clock and uses twice as much. Labs offer `look([eye],[target],fov)`, `cost()`, and in `car` and `city` also `car` and `state`; the app is `window.app`.
+`npm test` (rules and geometry, about 10 s), `npm run typecheck`, `npm run build`. `node tools/e2e.mjs <journey>` plays the real game in Chrome (`start drive country modes settings sizes pace retina quiet fallback swap lost`): run those your change touches, two at a time, but `pace` and `retina` alone. Pictures with real key presses: `node tools/shot.mjs '/?lab=city&at=6,-60,0' shots/x steps.mjs` (`steps.mjs` format at the top of the tool). GPU cost: the same tool with `tools/passes.mjs`; passes overlap on Apple GPUs, so only its merged "busy" number means anything, and `cost().gpu` also counts waiting for the CPU. `node tools/ab.mjs` is the one to trust: with and without a thing by turns, at full clock. Watts do not follow milliseconds: above a certain load the chip changes to a higher clock and uses twice as much. Labs offer `look([eye],[target],fov)`, `cost()`, and in `car` and `city` also `car` and `state`; the app is `window.app`.
 
 ## Traps
 - The live reflections are drawn a few sides at a time, and that number changes under load. Place and `origin` belong to side 0, whenever in a frame it comes: if they stay behind, the whole car turns white (`tests/probe.test.ts`).
@@ -71,5 +84,6 @@ Web Audio only, everything synthesised but the engines: each car has three recor
 - A material may sample more than 16 textures only because `Engine.create` asks for a higher limit.
 - `smoothstep` with its ends swapped is undefined on some chips; three's direction helpers normalise, and a zero vector becomes NaN.
 - The scene does not work out positions by itself (`matrixWorldAutoUpdate` is off; nine pictures a frame would each do it). `World.render` calls `settle`; whoever draws the scene another way calls it first.
-- `car.pose` moves wheels and body only. The app sets `root.position` and `rotation.y`.
+- `car.pose` moves wheels and body only. The app sets `root.position` and the rotation (order YXZ; in the country also climb and lean).
+- Both maps stay in memory once opened, so that changing back is instant: about 1.9 GB on the graphics chip at High.
 - Vite hot reload is off: reload the page. Lab pages are imported by address, not by glob.

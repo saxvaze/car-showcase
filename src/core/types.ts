@@ -28,7 +28,7 @@ export interface Kit {
   /** The wet ground: a node with what the street reflects here. See `src/core/mirror.ts`. */
   mirror: { at(rough: any, normal: any): any };
   /** The live surroundings of the player's car, for `material.envNode`. It is taken from there; `env(true)` is for others near it. */
-  probe: { env(other?: boolean): any };
+  probe: { env(other?: boolean): any; /** Shine taken off paint at flat angles, for the shader. */ filter?: any };
 }
 
 /** A plain box that stands in for something when bounced light is baked. Centre and full size. */
