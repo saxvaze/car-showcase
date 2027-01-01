@@ -33,10 +33,11 @@ export class Probe {
 
   update(at: THREE.Vector3, all = false) {
     const r = this.renderer, was = r.getRenderTarget(), tone = r.toneMapping, seen = this.hidden.map((o) => o.visible);
-    if (this.face === 0 || all) { this.rig.position.copy(at); this.rig.updateMatrixWorld(true); this.origin.value.copy(at); }
     for (const o of this.hidden) o.visible = false;
     r.toneMapping = THREE.NoToneMapping;
     for (let i = 0; i < (all ? 6 : this.facesPerFrame); i++) {
+      // Asked at every side, not once a frame: the number of sides a frame changes under load, and then a frame may never begin with the first one.
+      if (this.face === 0 || (all && i === 0)) { this.rig.position.copy(at); this.rig.updateMatrixWorld(true); this.origin.value.copy(at); }
       this.target.texture.generateMipmaps = this.face === 5;
       r.setRenderTarget(this.target, this.face); r.render(this.scene, this.rig.children[this.face] as THREE.Camera);
       this.face = (this.face + 1) % 6;
