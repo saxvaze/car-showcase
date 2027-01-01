@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { AVENUES, BLOCKS, CORNER, KERB, LAMPS, LOTS, START, STREETS, TOUR } from '../city/plan';
-import type { Controls, Fleet, Frame, Obstacle } from '../core/types';
+import { clamp, smooth } from '../core/math';
+import type { Bang, CarState, Controls, Fleet, Frame, Obstacle } from '../core/types';
 import { DESIGNS } from '../car';
 import { PlayerCamera, type CameraMode } from '../drive/cameras';
 import { Drive } from '../drive/car';
@@ -43,10 +44,10 @@ function boxCar() {
 /** A stand-in for the real fleet: one box, one cabin and four lamps per car. */
 function boxFleet(): Fleet {
   const MAX = 700, kinds = [{ id: 'cab', halfW: 0.94, halfL: 2.46, wheelbase: 2.85, weight: 4, parks: true, tint: '#c98a10' }, { id: 'sedan', halfW: 0.93, halfL: 2.42, wheelbase: 2.83, weight: 4, parks: true, tint: '#30353d' }, { id: 'suv', halfW: 0.98, halfL: 2.45, wheelbase: 2.88, weight: 3, parks: true, tint: '#8d9096' }, { id: 'van', halfW: 1, halfL: 2.8, wheelbase: 3.4, weight: 1, parks: true, tint: '#a9a498' }], unit = new THREE.BoxGeometry(1, 1, 1), object = new THREE.Group(), make = (m: THREE.Material, per = 1) => { const i = new THREE.InstancedMesh(unit, m, MAX * per); i.count = 0; i.frustumCulled = false; i.castShadow = i.receiveShadow = true; object.add(i); return i; };
-  const low = make(std('#ffffff', 0.35, 0.3)), top = make(std('#0d0f12', 0.2)), lamps = make(new THREE.MeshBasicNodeMaterial({ color: '#ffffff' }), 4), m = new THREE.Matrix4(), p = new THREE.Matrix4(), c = new THREE.Color(), of: number[] = [];
+  const low = make(std('#ffffff', 0.35, 0.3)), top = make(std('#0d0f12', 0.2)), lamps = make(new THREE.MeshBasicNodeMaterial({ color: '#ffffff' }), 4), m = new THREE.Matrix4(), p = new THREE.Matrix4(), c = new THREE.Color(), of: number[] = [], sent = () => { low.instanceMatrix.needsUpdate = top.instanceMatrix.needsUpdate = lamps.instanceMatrix.needsUpdate = true; if (lamps.instanceColor) lamps.instanceColor.needsUpdate = true; };
   const put = (i: number, x: number, z: number, yaw: number, on: { brake: boolean; left: boolean; right: boolean } | null) => { const k = kinds[of[i]], tall = k.id === 'van' ? 1.3 : k.id === 'suv' ? 0.75 : 0.55; m.makeRotationY(yaw).setPosition(x, 0, z); low.setMatrixAt(i, p.makeScale(k.halfW * 2, 0.6, k.halfL * 2).setPosition(0, 0.6, 0).premultiply(m)); top.setMatrixAt(i, p.makeScale(k.halfW * 1.7, tall, k.halfL * 1.15).setPosition(0, 0.9 + tall / 2, 0.2).premultiply(m)); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz], j) => { lamps.setMatrixAt(i * 4 + j, p.makeScale(0.34, 0.12, 0.05).setPosition(sx * k.halfW * 0.72, 0.72, sz * k.halfL).premultiply(m)); const side = on && (sx < 0 ? on.left : on.right); c.set(side ? '#ff8a10' : sz < 0 ? '#fff2dc' : '#ff1c10').multiplyScalar(!on ? 0.03 : side ? 6 : sz < 0 ? 5 : on.brake ? 6 : 1.1); lamps.setColorAt(i * 4 + j, c); }); };
   const add = (kind: number) => { const i = of.push(kind) - 1; low.count = top.count = of.length; lamps.count = of.length * 4; low.setColorAt(i, c.set(kinds[kind].tint)); return i; };
-  return { object, kinds, park(cars) { for (const q of cars) put(add(q.kind), q.x, q.z, q.yaw, null); }, add: (k) => add(k), place(i, x, z, yaw, _s, _r, on) { put(i, x, z, yaw, on); low.instanceMatrix.needsUpdate = top.instanceMatrix.needsUpdate = lamps.instanceMatrix.needsUpdate = true; if (lamps.instanceColor) lamps.instanceColor.needsUpdate = true; } };
+  return { object, kinds, park(cars) { for (const q of cars) put(add(q.kind), q.x, q.z, q.yaw, null); }, move(i, x, z, yaw) { put(i, x, z, yaw, null); sent(); }, add: (k) => add(k), place(i, x, z, yaw, _s, _r, on) { put(i, x, z, yaw, on); sent(); } };
 }
 
 const page: LabPage = (engine) => {
@@ -58,7 +59,7 @@ const page: LabPage = (engine) => {
     person(x: number, z: number) { people.push({ x, z, yaw: 0, halfW: 0.28, halfL: 0.28, speed: 0 }); post.position.set(x, 0.88, z); post.visible = true; }, view(m: CameraMode) { while (cam.mode !== m) cam.next(); },
     /** Runs on without drawing, then draws a few frames so that the picture has settled. */
     async run(seconds: number, hands: Controls | 'pilot' | null = 'pilot', draw = 14) { lab.held = true; api.film = hands === 'pilot'; api.hands = hands === 'pilot' ? null : hands; for (let i = 0; i < Math.round(seconds * 60); i++) { turn(1 / 60); world.update(1 / 60); } for (let i = 0; i < draw; i++) { lab.step(1 / 60); await new Promise((r) => requestAnimationFrame(r)); } const s = drive.state; return { x: +s.position.x.toFixed(1), z: +s.position.z.toFixed(1), kmh: +(s.speed * 3.6).toFixed(1), steer: +s.steer.toFixed(2), pitch: +s.pitch.toFixed(4), roll: +s.roll.toFixed(4), why: pilot.reason }; },
-    sound: (volume?: number, tape?: boolean, car?: string) => measure(volume, tape, car) };
+    sound: (volume?: number, tape?: boolean, car?: string, takes?: boolean) => measure(volume, tape, car, takes) };
   const turn = (dt: number) => { drive.step(dt, api.hands ?? (api.film ? pilot.controls(drive.state, f) : input.controls()), f.vehicles, f.walkers); f.car = drive.state; f.focus.copy(drive.state.position); car.pose(drive); if (!api.free) cam.update(dt, drive.state, world.camera, f); };
   input.on('camera', () => cam.next()).on('cinema', () => { api.film = !api.film; }); lab.onFrame = (dt) => turn(dt);
   Object.assign(window, { D: api }); return lab;
@@ -67,13 +68,26 @@ export default page;
 
 // ---- the ears ----
 
-/** Drives a little story into an offline context and measures what comes out, because nobody can listen here. */
-async function measure(volume = 0.7, tape = true, car = 'cadillac-59') {
+/** What the car hits at the end of the story: when, what, how hard. The last ones are a car being pushed along. */
+const BLOWS: [number, Bang['what'], number][] = [[71, 'car', 1], [72.5, 'car', 4], [74.5, 'wall', 12], [77, 'wall', 30], [79.5, 'post', 6], [81.5, 'kerb', 3], ...Array.from({ length: 30 }, (_, i): [number, Bang['what'], number] => [83 + i / 15, 'car', 1.2]), [100, 'wood', 6], [101.5, 'earth', 2]];
+/** Flat out, sliding, locked, spinning, scraping, hitting: written by hand, so that the numbers can be compared while the physics is being tuned. */
+function stunt(s: CarState, t: number, top: number, radius: number) {
+  const during = (a: number, b: number) => smooth(a, a + 0.3, t) * (1 - smooth(b - 0.3, b, t)), flat = during(51, 54.5), slide = during(56, 59), lock = during(60, 62.5), burn = during(63.5, 66.5), along = during(67.5, 69.5), drift = during(88, 91), smoke = during(92, 94.5), meadow = during(96, 99);
+  s.speed = flat * top + slide * 12 + lock * (14 - 4 * (t - 60)) + burn + along * 10 + drift * 12 + smoke + meadow * 14; s.throttle = flat + 0.6 * (slide + drift) + burn + smoke + 0.3 * meadow; s.brake = 0; s.rpm = 0.95 * flat + 0.5 * slide + 0.3 * lock + 0.85 * (burn + smoke) + 0.35 * along + 0.5 * drift + 0.45 * meadow; s.gear = 3; s.steer = 0; s.loose = meadow;
+  s.slide = 5.5 * (slide + drift); s.slip = Math.max(0.9 * (slide + drift), lock, burn, smoke); s.scrape = 0.8 * along; s.spin += s.speed / 60 / radius; s.spinRear = (s.spinRear ?? 0) + (s.speed * (lock > 0 ? 0 : 1) + 13 * (burn + smoke)) / 60 / radius;
+  const b = s.bang!; for (let i = b.n; i < BLOWS.length && t >= BLOWS[i][0]; i++) { b.n++; [, b.what, b.force] = BLOWS[i]; b.x = s.position.x - 1; b.z = s.position.z - 2.4; }
+}
+
+/**
+ * Drives a little story into an offline context and measures what comes out, because nobody can listen here. Up to 50 s the car really drives, at 60 km/h;
+ * then it does what it should not; from 87 s on out in the country, and from 104 s it really drives again, flat out through all its gears.
+ */
+export async function measure(volume = 0.7, tape = true, car = 'cadillac-59', takes = true) {
   const own = { ...DESIGNS.find((d) => d.id === car)?.nature }; if (!tape) delete own.tape;
-  const rate = 44100, long = 50, ctx = new OfflineAudioContext(2, rate * long, rate), sound = new Sound(ctx), d = new Drive(HERO, own); sound.volume = volume; if (own.tape) await sound.load(own.tape); d.reset(START.x, START.z, 0);
-  const f = { dt: 1 / 60, t: 0, eye: new THREE.Vector3(), focus: new THREE.Vector3(), car: d.state, vehicles: [], walkers: [] } as unknown as Frame, off: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }, at = (t: number): Controls => (t < 5 ? { ...off, brake: 0.4 } : t < 14 ? { ...off, throttle: 1 } : t < 20 ? { ...off, throttle: 0.3 } : t < 26 ? off : t < 31 ? { ...off, brake: 0.45 } : { ...off, brake: 0.4 });
-  const said = { horn: false, flash: 0 }, story: [string, number, number][] = [['idle', 2, 5], ['pulling away', 6, 11], ['full cruise', 12, 14], ['steady', 16, 20], ['overrun', 20.3, 23], ['braking', 26, 28], ['standing', 32, 34.8], ['horn', 35.2, 36.3], ['shutters', 38, 39.5], ['train', 42, 48]];
-  for (let i = 1; i < long * 60; i++) { const t = i / 60; void ctx.suspend(t).then(() => { f.t = t; d.step(1 / 60, at(t), [], []); f.eye.copy(d.state.position).add(new THREE.Vector3(0, 1.7, 6.5)); if (t > 41) { d.state.position.x = -178; } const info: Heard = { train: { z: (45 - t) * 20 + d.state.position.z, on: t > 41 }, left: t > 32 && t < 34.5 }; sound.update(1 / 60, d.state, f, info);
+  const rate = 44100, long = 116, ctx = new OfflineAudioContext(2, rate * long, rate), sound = new Sound(ctx), d = new Drive(HERO, own); sound.volume = volume; if (own.tape) await sound.load(own.tape); if (takes) await sound.gather(); else Object.assign(sound, { asked: true }); d.reset(START.x, START.z, 0);
+  const f = { dt: 1 / 60, t: 0, eye: new THREE.Vector3(), focus: new THREE.Vector3(), car: d.state, vehicles: [], walkers: [] } as unknown as Frame, off: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }, hand: CarState = { ...d.state, position: new THREE.Vector3(-178, 0, 0), spin: 0, spinRear: 0, bang: { n: 0, force: 0, x: 0, z: 0, nx: 0, nz: 1, what: 'car' } }, at = (t: number, v: number): Controls => (t < 5 ? { ...off, brake: 0.4 } : t < 20 ? { ...off, throttle: v < 16.3 ? 1 : clamp(0.3 + 1.5 * (16.7 - v), 0, 1) } : t < 26 ? off : t < 31 ? { ...off, brake: 0.45 } : { ...off, brake: 0.4 });
+  const said = { horn: false, flash: 0 }, story: [string, number, number][] = [['idle', 2, 5], ['pulling away', 5.5, 8], ['cruise', 14, 20], ['overrun', 20.3, 23], ['braking', 26, 28], ['standing', 32, 34.8], ['horn', 35.2, 36.3], ['shutters', 38, 39.5], ['train', 42, 48], ['flat out', 52, 54], ['slide', 56.5, 58.5], ['locked', 60.5, 62], ['burnout', 64.2, 66], ['scraping', 68, 69], ['nudge', 71, 71.5], ['car at 4', 72.5, 73], ['wall at 12', 74.5, 75], ['wall at 30', 77, 77.5], ['post at 6', 79.5, 80], ['kerb at 3', 81.5, 82], ['pushing', 83, 85], ['dry slide', 88.5, 90.5], ['dry burnout', 92.5, 94], ['meadow', 96.5, 98.5], ['tree at 6', 100, 100.5], ['bush at 2', 101.5, 102], ['all gears', 105, 112], ['lifting', 113, 114.5]], shifts: string[] = []; let gear = 1;
+  for (let i = 1; i < long * 60; i++) { const t = i / 60; void ctx.suspend(t).then(() => { f.t = t; const wild = t > 50 && t < 104, s = wild ? hand : d.state; if (Math.abs(t - 104) < 0.001) d.reset(START.x, 300, 0); if (wild) stunt(hand, t, d.nature.top, HERO.wheelRadius); else d.step(1 / 60, t > 104 ? { ...off, throttle: t > 105 && t < 113 ? 1 : 0 } : at(t, d.state.speed), [], []); if (t > 104 && d.state.gear !== gear) { gear = d.state.gear; shifts.push(`${gear} at ${(t - 105).toFixed(1)} s, ${(d.state.speed * 3.6).toFixed(0)} km/h`); } f.eye.copy(s.position).add(new THREE.Vector3(0, 1.7, 6.5)); if (t > 41 && t < 104) s.position.x = -178; const info: Heard = { train: { z: (45 - t) * 20 + s.position.z, on: t > 41 && !wild }, left: t > 32 && t < 34.5, wild: t > 87 ? { trees: 0.3, water: 0, high: 0.2 } : undefined }; sound.update(1 / 60, s, f, info);
     const h = t > 35 && t < 36.3; if (h !== said.horn) { said.horn = h; sound.horn(h); } if (t > 38 && t < 39.5 && t - said.flash > 0.23) { said.flash = t; sound.shutter({ x: d.state.position.x + 6, y: 1.5, z: d.state.position.z - 3 }); } void ctx.resume(); }); }
   const out = await ctx.startRendering(), L = out.getChannelData(0), R = out.getChannelData(1), db = (x: number) => +(20 * Math.log10(Math.max(x, 1e-9))).toFixed(1), N = 8192, table: Record<string, unknown>[] = [];
   let peak = 0; for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
@@ -82,7 +96,7 @@ async function measure(volume = 0.7, tape = true, car = 'cadillac-59') {
     const pow = new Float64Array(N / 2); let n = 0; for (let s = i0; s + N < i1; s += N) { const p = spectrum(L, R, s, N); for (let k = 0; k < N / 2; k++) pow[k] += p[k]; n++; } let all = 0, mid = 0, high = 0, low = 0, best = 0; for (let k = 2; k < N / 2; k++) { const hz = (k * rate) / N; all += pow[k]; mid += pow[k] * hz; if (hz > 4000) high += pow[k]; if (hz < 60) low += pow[k]; if (pow[k] > pow[best]) best = k; }
     table.push({ name, loud: db(rms), peak: db(top), crest: +(db(top) - db(rms)).toFixed(1), centre: Math.round(mid / all), over4k: db(Math.sqrt(high / all)), under60: Math.round((low / all) * 100) + '%', strongest: Math.round((best * rate) / N), jump: +(step / rms).toFixed(2) });
   }
-  draw(L, R, rate, long, story); return { peak: db(peak), clipped: peak >= 1, table };
+  draw(L, R, rate, long, story); return { peak: db(peak), clipped: peak >= 1, table, shifts, out };
 }
 function spectrum(L: Float32Array, R: Float32Array, at: number, n: number): Float64Array {
   const re = new Float64Array(n), im = new Float64Array(n); for (let i = 0; i < n; i++) re[i] = ((L[at + i] + R[at + i]) / 2) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
@@ -95,5 +109,5 @@ function draw(L: Float32Array, R: Float32Array, rate: number, long: number, stor
   const c = document.createElement('canvas'); c.width = 1600; c.height = 900; c.style.cssText = 'position:fixed;inset:0;z-index:9'; document.body.append(c); const g = c.getContext('2d')!, H = 700; g.fillStyle = '#000'; g.fillRect(0, 0, 1600, 900); const im = g.createImageData(1600, H), N = 4096;
   for (let x = 0; x < 1600; x++) { const at = Math.min(L.length - N, Math.floor((x / 1600) * L.length)), p = spectrum(L, R, at, N); for (let y = 0; y < H; y++) { const hz = 25 * Math.pow(12000 / 25, 1 - y / H), k = (hz * N) / rate, i = Math.floor(k), v = Math.max(0, Math.min(1, (10 * Math.log10(p[i] + (p[i + 1] - p[i]) * (k - i) + 1e-12) + 40) / 85)), o = (y * 1600 + x) * 4; im.data[o] = 255 * Math.min(1, v * 1.8); im.data[o + 1] = 255 * Math.max(0, v * 1.7 - 0.6); im.data[o + 2] = 255 * Math.max(0, v < 0.5 ? v * 0.9 : v * 2 - 1); im.data[o + 3] = 255; } }
   g.putImageData(im, 0, 0); g.fillStyle = '#7fd3ff'; for (let x = 0; x < 1600; x++) { const a = Math.floor((x / 1600) * L.length), b = Math.floor(((x + 1) / 1600) * L.length); let t = 0; for (let i = a; i < b; i++) t = Math.max(t, Math.abs(L[i]), Math.abs(R[i])); g.fillRect(x, 800 - t * 95, 1, t * 190); }
-  g.fillStyle = '#fff'; g.font = '15px sans-serif'; for (const [n, a] of story) g.fillText(n, (a / long) * 1600, 725); for (const hz of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) g.fillText(hz + ' Hz', 4, H * (1 - Math.log(hz / 25) / Math.log(480)));
+  g.fillStyle = '#fff'; g.font = '15px sans-serif'; for (const [i, [n, a]] of story.entries()) g.fillText(n, (a / long) * 1600, 725 + 15 * (i % 4)); for (const hz of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) g.fillText(hz + ' Hz', 4, H * (1 - Math.log(hz / 25) / Math.log(480)));
 }

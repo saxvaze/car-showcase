@@ -1,6 +1,6 @@
 import type { CarEntry, CategoryEntry, MapEntry, Quality } from '../core/types';
 import { drawBadge, drawChip } from './metal';
-import { DIAL, filmBar, gearLetter, GEARS, KEYS, needleAt, nextStop, Quiet, type Stop, Tips, type Way } from './rules';
+import { DIAL, filmBar, gearRow, gearShown, KEYS, needleAt, nextStop, Quiet, type Stop, Tips, type Way } from './rules';
 import { wordmark } from './script';
 import { drawPlan, drawRoad, type Plan } from './plan';
 import './ui.css';
@@ -15,7 +15,7 @@ export interface UiEvents {
   /** Picked in the menu: chase, low, bonnet or cinema. The row is only shown when somebody listens. */
   camera(name: string): void;
 }
-export interface HudState { kmh: number; gear: string | number; place: string; camera?: string; cinema?: boolean; lights?: boolean; /** One line to say now; null for none. */ hint?: string | null }
+export interface HudState { kmh: number; gear: string | number; /** How many gears the driver changes by hand; none for an automatic. */ stick?: number; place: string; camera?: string; cinema?: boolean; lights?: boolean; /** One line to say now; null for none. */ hint?: string | null }
 type Screen = 'opening' | 'title' | 'garage' | 'maps' | 'loading' | 'hud' | 'problem';
 
 const VIEWS: [ViewName, string][] = [['whole', 'Whole car'], ['front', 'Front'], ['fins', 'Fins'], ['wheel', 'Wheel'], ['cabin', 'Cabin']];
@@ -69,7 +69,7 @@ export class Ui {
 
   // ---- building ----
 
-  private el = { badge: h('div', 'badge'), small: h('div', 'small'), year: h('span', 'year'), name: h('span', 'name'), line: h('p', 'line'), facts: h('dl', 'facts'), paintName: h('p', 'label paint-name'), picture: h('div', 'picture'), mapName: h('h1', 'big'), mapPlace: h('p', 'label'), mapLine: h('p', 'line'), plan: h('div', 'plan'), loadName: h('p', 'big'), loadLabel: h('p', 'label'), loadShare: h('p', 'share'), fill: h('i', 'fill'), toast: h('p', 'toast'), problemTitle: h('h1', 'big'), problemText: h('p', 'line'), kmh: h('b', 'kmh', '0'), place: h('p', 'place'), camera: h('p', 'label camera'), tips: h('p', 'tips'), hint: h('p', 'hint'), volume: h('input', 'volume'), volumeText: h('output', ''), top: h('div', 'bar top'), bottom: h('div', 'bar bottom'), resume: null as unknown as HTMLButtonElement, quit: null as unknown as HTMLButtonElement, needle: null as unknown as SVGGElement, run: null as unknown as SVGPathElement, quadrant: h('p', 'quadrant', ...GEARS.map((g) => h('span', '', g))), menuTitle: h('p', 'label', 'Paused') };
+  private el = { badge: h('div', 'badge'), small: h('div', 'small'), year: h('span', 'year'), name: h('span', 'name'), line: h('p', 'line'), facts: h('dl', 'facts'), paintName: h('p', 'label paint-name'), picture: h('div', 'picture'), mapName: h('h1', 'big'), mapPlace: h('p', 'label'), mapLine: h('p', 'line'), plan: h('div', 'plan'), loadName: h('p', 'big'), loadLabel: h('p', 'label'), loadShare: h('p', 'share'), fill: h('i', 'fill'), toast: h('p', 'toast'), problemTitle: h('h1', 'big'), problemText: h('p', 'line'), kmh: h('b', 'kmh', '0'), place: h('p', 'place'), camera: h('p', 'label camera'), tips: h('p', 'tips'), hint: h('p', 'hint'), volume: h('input', 'volume'), volumeText: h('output', ''), top: h('div', 'bar top'), bottom: h('div', 'bar bottom'), resume: null as unknown as HTMLButtonElement, quit: null as unknown as HTMLButtonElement, needle: null as unknown as SVGGElement, run: null as unknown as SVGPathElement, quadrant: h('p', 'quadrant'), menuTitle: h('p', 'label', 'Paused') };
   private paints!: Choice; private views!: Choice; private other!: HTMLElement; private cars!: HTMLElement; private qualityPick!: Choice; private cameraPick!: Choice; private mapPick!: Choice; private tabs!: Choice; private primary = {} as Record<string, HTMLElement>;
 
   private build() {
@@ -116,7 +116,7 @@ export class Ui {
     const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), R = 760, half = 0.215, cx = 170, cy = R + 30, p = (t: number, r: number) => { const a = -Math.PI / 2 + (t * 2 - 1) * half; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r].map((v) => v.toFixed(2)).join(' '); };
     const add = (tag: string, cls: string, o: Record<string, string>, text?: string) => { const e = document.createElementNS(ns, tag); e.setAttribute('class', cls); for (const k in o) e.setAttribute(k, o[k]); if (text) e.textContent = text; svg.append(e); return e; };
     svg.setAttribute('viewBox', '0 0 340 56'); svg.setAttribute('class', 'dial'); svg.setAttribute('aria-hidden', 'true');
-    const n = DIAL.to / 2; let fine = '', long = ''; for (let i = 0; i <= n; i++) { const ten = (i * 2) % DIAL.every === 0; if (ten) long += `M${p(i / n, R + 2)}L${p(i / n, R + 10)}`; else fine += `M${p(i / n, R + 2)}L${p(i / n, R + 5)}`; }
+    const n = DIAL.to / DIAL.fine; let fine = '', long = ''; for (let i = 0; i <= n; i++) { const ten = (i * DIAL.fine) % DIAL.every === 0; if (ten) long += `M${p(i / n, R + 2)}L${p(i / n, R + 10)}`; else fine += `M${p(i / n, R + 2)}L${p(i / n, R + 5)}`; }
     add('path', 'fine', { d: fine }); add('path', 'long', { d: long }); for (let v = 0; v <= DIAL.to; v += DIAL.every) { const [x, y] = p(v / DIAL.to, R + 15).split(' '); add('text', 'n', { x, y, 'text-anchor': 'middle' }, String(v)); }
     const arc = `M${p(0, R)}A${R} ${R} 0 0 1 ${p(1, R)}`; add('path', 'rail', { d: arc }); const run = add('path', 'run', { d: arc, pathLength: '1' }) as SVGPathElement; this.el.run = run; add('path', 'rail', { d: `M${p(0, R - 5)}A${R - 5} ${R - 5} 0 0 1 ${p(1, R - 5)}` });
     const needle = document.createElementNS(ns, 'g'), stick = document.createElementNS(ns, 'path'); stick.setAttribute('d', `M${cx} ${cy - R - 8}V${cy - R + 9}`); needle.setAttribute('class', 'needle'); needle.append(stick); svg.append(needle); this.el.needle = needle as SVGGElement;
@@ -185,7 +185,7 @@ export class Ui {
 
   // ---- the drive ----
 
-  private lastCamera = 'chase'; private shownPlace = ''; private shownKmh = -1; private gear = ''; private tipCount = -1; private needle = 0;
+  private lastCamera = 'chase'; private shownPlace = ''; private shownKmh = -1; private gear: string | number = ''; private stick = -1; private tipCount = -1; private needle = 0;
   /** Call it every frame: it only touches the page when something changed. */
   hud(s: HudState) {
     if (this.screen !== 'hud') this.go('hud'); const { el, root } = this, now = performance.now(), dt = Math.min(0.1, (now - this.at) / 1000); this.at = now;
@@ -194,7 +194,8 @@ export class Ui {
     const awake = this.quiet.update(dt, s.kmh, [s.place, camera, s.cinema, s.lights, s.hint].join()); root.classList.toggle('silent', !awake); this.tips.update(dt);
     this.needle += (needleAt(s.kmh) - this.needle) * Math.min(1, dt * 9); if (awake) this.turnNeedle(this.needle);
     const k = Math.round(Math.abs(s.kmh)); if (k !== this.shownKmh) { this.shownKmh = k; say(el.kmh, String(k)); }
-    const g = gearLetter(s.gear); if (g !== this.gear) { this.gear = g; [...el.quadrant.children].forEach((c, i) => c.classList.toggle('on', GEARS[i] === g)); }
+    const stick = s.stick ?? 0; if (stick !== this.stick) { this.stick = stick; this.gear = ''; el.quadrant.replaceChildren(...gearRow(stick).map((g) => h('span', '', g))); }
+    if (s.gear !== this.gear) { this.gear = s.gear; const { lit, step } = gearShown(s.gear, stick); for (const c of el.quadrant.children) { const on = c.firstChild!.textContent === lit; c.classList.toggle('on', on); c.querySelector('i')?.remove(); if (on && step) c.append(h('i', '', step)); } }
     if (s.place !== this.shownPlace) { this.shownPlace = s.place; el.place.classList.remove('on'); clearTimeout(this.placeTimer); if (s.place) this.placeTimer = window.setTimeout(() => { say(el.place, s.place); el.place.classList.add('on'); }, 420); }
     say(el.camera, label); say(el.hint, s.hint ?? ''); el.hint.classList.toggle('on', !!s.hint);
     const tips = this.tips.shown; if (tips.length !== this.tipCount) { this.tipCount = tips.length; el.tips.replaceChildren(...tips.map((t) => h('span', 'tip', keycaps(t.keys), t.label))); } if (tips.length && !root.classList.contains('cinema')) this.quiet.stir(0.5);

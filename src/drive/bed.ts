@@ -1,18 +1,29 @@
 import { LOTS } from '../city/plan';
+import { FELLED, THIN, type Thing } from '../city/street/layout';
+import type { Post } from './posts';
 import { type Box, boxKerb, kerb } from './shape';
+import { deepest, groundAt } from './solid';
 
 /** What a car drives on, as far as the car and the cameras behind it have to know. Each map has one. */
 export interface Bed {
-  /** How high the road lies, metres. */
+  /** How high the ground lies, metres, on the road and beside it. */
   height(x: number, z: number): number;
-  /** Metres to the edge, for a point and for a body; negative is over it. Both leave the way back in `hit`. */
+  /** Metres to the edge of the road, for a point and for a body; negative is over it. Both leave the way back in `hit`. */
   kerb(x: number, z: number): number;
   boxKerb(b: Box): number;
   /** Small unevenness, metres, that only the springs notice. */
   bumps(x: number, z: number): number;
   /** Share of the way from a to b with nothing in between, 0..1, for cameras. */
   sight(ax: number, az: number, bx: number, bz: number): number;
-  /** The edge is grass and stones, no kerb: the car may run along it, loses a little speed there, and never brakes for it by itself. The road also goes up and down. */
+  /** How deep a body stands in something solid, negative; 0 when it is free. Way out in `hit`, what it was in `met`. */
+  deepest(b: Box): number;
+  /** Share of its speed a car loses when it drives this over; 0 for what stands. */
+  thin(p: Post): number;
+  /** It falls that way. */
+  fell(p: Post, x: number, z: number): void;
+  /** 0 on a road .. 1 on a meadow, where tyres hold less and roll heavily. Left out: road everywhere. */
+  loose?(x: number, z: number): number;
+  /** Open country: no kerbs, and the ground goes up and down. */
   open?: boolean;
 }
 
@@ -37,4 +48,7 @@ export function sight(ax: number, az: number, bx: number, bz: number, wide = 0.4
 }
 
 /** The streets of the city: flat, with kerbs and houses. */
-export const STREET: Bed = { height: () => 0, kerb, boxKerb, bumps, sight };
+export const STREET: Bed = {
+  height: groundAt, kerb, boxKerb, bumps, sight, deepest, thin: (p) => (p.thing ? THIN[(p.thing as Thing).kind]!.costs : 0),
+  fell(p, x, z) { const t = p.thing as Thing; t.down = { x, z }; FELLED.push(t); },
+};

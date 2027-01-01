@@ -154,7 +154,7 @@ export class Cinema {
   }
   stop() { const k = this.kept; if (!k) return; const { camera, view: { look } } = this.world; Object.assign(look.focus, k.focus); look.motionBlur = k.blur; camera.fov = k.fov; camera.updateProjectionMatrix(); this.kept = null; this.take = null; }
 
-  private read(s: CarState) { const c = this.car; c.y = s.position.y; c.climb = s.climb ?? 0; c.bank = s.bank ?? 0; c.x = s.position.x; c.z = s.position.z; c.yaw = s.yaw; c.v = s.speed; c.pitch = s.pitch; c.roll = s.roll; c.heave = s.heave; c.size = s.size; c.bonnet = this.anchors?.bonnet; }
+  private read(s: CarState) { const c = this.car; c.y = s.position.y; c.climb = s.lie?.pitch ?? 0; c.bank = -(s.lie?.roll ?? 0); c.x = s.position.x; c.z = s.position.z; c.yaw = s.yaw; c.v = s.speed; c.pitch = s.pitch; c.roll = s.roll; c.heave = s.heave; c.size = s.size; c.bonnet = this.anchors?.bonnet; }
 
   /** Development only: this shot now, whatever the moment asks for. */
   play(name: ShotName, side: number, state: CarState, f: Frame, dur = 7) { if (!this.kept) this.start(state); this.read(state); const ahead = this.stage.foresee(this.car.x, this.car.z, this.car.yaw, this.car.v, f.t, this.car.size); this.cut(f, ahead, { shot: name, side, dur, from: { ...this.car }, ahead, seed: 7, stage: this.stage }); }

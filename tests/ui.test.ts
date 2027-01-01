@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIAL, filmBar, gearLetter, needleAt, nextStop, Quiet, type Stop, Tips } from '../src/ui/rules';
+import { DIAL, filmBar, gearLetter, gearRow, gearShown, needleAt, nextStop, Quiet, type Stop, Tips } from '../src/ui/rules';
 import { bend, wordmark } from '../src/ui/script';
 
 const at = (x: number, y: number, o: Partial<Stop> = {}): Stop => ({ x, y, w: 40, h: 20, ...o });
@@ -17,6 +17,10 @@ describe('arrows', () => {
 
 describe('dashboard', () => {
   it('keeps the needle on the dial', () => { expect(needleAt(0)).toBe(0); expect(needleAt(-12)).toBeCloseTo(12 / DIAL.to); expect(needleAt(500)).toBe(1); });
+  it('shows the chosen gear of an automatic, and the gate of a car changed by hand', () => {
+    expect(gearShown(3)).toEqual({ lit: 'D', step: '3' }); expect(gearShown(-1)).toEqual({ lit: 'R', step: '' }); expect(gearShown('D')).toEqual({ lit: 'D', step: '' });
+    expect(gearRow(4)).toEqual(['R', 'N', '1', '2', '3', '4']); for (const g of [-1, 0, 1, 4]) expect(gearRow(4)).toContain(gearShown(g, 4).lit); expect(gearShown(2, 4)).toEqual({ lit: '2', step: '' });
+  });
   it('knows gears by letter and by number', () => { expect(['R', 'D', 'P', -1, 0, 3, '2'].map(gearLetter)).toEqual(['R', 'D', 'P', 'R', 'N', 'D', 'D']); });
   it('falls silent when driving steadily and speaks again on news', () => {
     const q = new Quiet(5, 9); let on = true; for (let i = 0; i < 60; i++) on = q.update(0.1, 30, 'Grand Av'); expect(on).toBe(false);

@@ -96,7 +96,7 @@ export class Land {
     const wide = new Float32Array(CELLS * CELLS); for (let i = 0; i < wide.length; i++) wide[i] = px[i * 4]; const land = new Land(wide); await new Promise((r) => setTimeout(r)); land.carve(); return land;
   }
   /** A land without mountains, for tests and where there is no graphics card. */
-  static flat(): Land { const land = new Land(new Float32Array(CELLS * CELLS).fill(14)); land.carve(); return land; }
+  static flat(): Land { guide(); const land = new Land(new Float32Array(CELLS * CELLS).fill(14)); land.carve(); return land; }
 
   /** The wide map between its points, as a smooth curve. */
   private smoothAt(x: number, z: number): number {

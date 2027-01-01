@@ -1,12 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { LAYER, type Frame, type Part } from '../core/types';
 import { lens } from './foliage';
+import type { Spots } from './spots';
 
 /** One shape of a plant or stone: how it looks up to `until` metres from the camera. */
 export interface Level { geometry: THREE.BufferGeometry; material: THREE.Material; until: number }
 export interface Kind { name: string; levels: Level[]; /** What the sun sees instead; drawn up to `shade` metres from the car. */ hull?: THREE.BufferGeometry; hullMaterial?: THREE.Material; shade?: number; /** Radius round its middle and how high that is, for a scale of 1. */ radius: number; middle: number }
-/** Everything of one kind: east, height, south, scale, and turn, tint, and two free numbers. */
-export class Spots { data: number[] = []; get count() { return this.data.length / 8; } add(x: number, y: number, z: number, k: number, yaw: number, tint: number, a = 0, b = 0) { this.data.push(x, y, z, k, yaw, tint, a, b); } }
 
 interface Lot { geometry: THREE.InstancedBufferGeometry; a: THREE.InstancedInterleavedBuffer; data: Float32Array; n: number; mesh: THREE.Mesh }
 /** How far from its edge a level starts to dissolve into the next one, as a share of the distance. */
@@ -20,6 +19,8 @@ const BLEND = 0.12;
  * and `fade` (-1..1) tells how much of it is dissolved: below zero it is on its way in, above on its way out.
  */
 export class Crowd implements Part {
+  /** Something heavy went over this one. */
+  press(i: number) { this.data[i * 8 + 3] *= 0.45; this.shaded.x = 1e6; }
   readonly object = new THREE.Group(); private lots: Lot[] = []; private shadow: Lot | null = null; private data: Float32Array; private frustum = new THREE.Frustum(); private m = new THREE.Matrix4(); private ball = new THREE.Sphere(); private shaded = new THREE.Vector3(1e6, 0, 0);
   /** Drawn in the last frame, for measuring. */ drawn = 0;
   constructor(readonly kind: Kind, spots: Spots, private camera: THREE.PerspectiveCamera, private reach = 1) {

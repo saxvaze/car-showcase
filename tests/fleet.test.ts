@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { paintFor } from '../src/traffic/models';
+import * as THREE from 'three/webgpu';
+import { describe, expect, it, vi } from 'vitest';
+import type { Frame, Kit } from '../src/core/types';
+import { createFleet, paintFor } from '../src/traffic/models';
 import { Body } from '../src/traffic/models/body';
 import { FINE, THIN } from '../src/traffic/models/build';
 import { hullOf, KINDS, LIMIT } from '../src/traffic/models/kinds';
@@ -55,6 +57,16 @@ describe('fleet', () => {
     let red = 0; for (let i = 0; i < 2000; i++) { const [r, g, b, metal] = paintFor(i, 'sedan'); expect(paintFor(i, 'sedan')).toEqual([r, g, b, metal]); if (r > g * 2 && r > b * 2) { red++; expect(r).toBeLessThan(0.1); } }
     expect(red).toBeGreaterThan(10); expect(red).toBeLessThan(140);
     const [r, g, b] = paintFor(5, 'cab'); expect(r).toBeGreaterThan(g); expect(g).toBeGreaterThan(b * 5);
+  });
+
+  it('moves a parked car that is hit, in every picture of it, and blurs it only while it moves', () => {
+    // A drawing board and a graphics card that do nothing: only the numbers count here.
+    const pen: any = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : () => pen), set: () => true }); vi.stubGlobal('document', { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) });
+    const none = () => (THREE as any).TSL.vec3(0), fleet = createFleet({ renderer: new Proxy({}, { get: () => () => null, set: () => true }), lamps: { add: () => new THREE.SpotLight(), power() {} }, mirror: { at: none }, probe: { env: none } } as unknown as Kit); vi.unstubAllGlobals();
+    fleet.add(0, 3); fleet.park([{ kind: 1, x: 60, z: 40, yaw: 0, seed: 1 }, { kind: 2, x: 64, z: 40, yaw: 0, seed: 2 }]); const f = { dt: 1 / 60, t: 0, eye: new THREE.Vector3(64, 1, 46), focus: new THREE.Vector3(64, 0, 40) } as unknown as Frame; fleet.update!(f);
+    /** Where the lists say the car at x is, and how far it has come since the picture before. */
+    const look = (x: number) => { const out: number[] = []; fleet.object.traverse((o) => { const g = (o as THREE.Mesh).geometry, at = g?.getAttribute('iAt'), was = g?.getAttribute('iWas'); if (at && was) for (let i = 0; i < 4; i++) if (Math.abs(at.getX(i) - x) < 1e-3 && at.getY(i) === 40) { out.push(at.getX(i) - was.getX(i)); break; } }); return out; };
+    const n = look(64).length; expect(n).toBeGreaterThan(3); for (const x of [64.25, 64.5]) { fleet.move(1, x, 40, 0); fleet.update!(f); expect(look(x)).toEqual(Array(n).fill(0.25)); expect(look(60).every((d) => d === 0)).toBe(true); } fleet.update!(f); expect(look(64.5)).toEqual(Array(n).fill(0)); expect(look(64)).toEqual([]);
   });
 
   it('keeps the worst view inside 700,000 triangles', () => {

@@ -58,7 +58,7 @@ function assemble(kit: Kit, { id, size, anchors, paints, art, hide, rear = 1 }: 
       body.rotation.set(s.pitch, 0, -s.roll, 'YXZ'); body.position.set(-Math.sin(s.roll) * 0.18, s.heave, 0);
       for (const w of wheels) {
         // Front wheels: the inner one turns further, and both lean into the turn like a car of its time.
-        const inner = w.side * s.steer < 0 ? 1.09 : 0.93; w.knee.rotation.set(0, w.front ? s.steer * inner : 0, 0); w.hub.rotation.x = -s.spin;
+        const inner = w.side * s.steer < 0 ? 1.09 : 0.93; w.knee.rotation.set(0, w.front ? s.steer * inner : 0, 0); w.hub.rotation.x = -(w.front ? s.spin : s.spinRear ?? s.spin);
       }
     },
   };

@@ -19,7 +19,7 @@ export class Pilot {
   /** Metres along the piece it is on; along the tour when `touring`. */
   along = 0;
   private tracks: Track[] = []; private joins = 0; /** Where to go on along the next piece after a step back. */ private resume = 0; private planner: Planner | null = null; private last = { x: NaN, z: NaN };
-  private out: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }; private lamps = { left: false, right: false };
+  private out: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false, careful: true }; private lamps = { left: false, right: false };
   private wish = 0; private still = 0; private waited = 0; private go: Mark | null = null; private why = ''; private side: 'left' | 'right' | null = null;
   private near: Obstacle[] = []; private folk: Obstacle[] = []; private a: Box = { x: 0, z: 0, yaw: 0, halfW: 0, halfL: 0 }; private b: Box = { ...this.a };
 

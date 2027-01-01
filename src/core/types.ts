@@ -95,17 +95,34 @@ export interface Look {
 }
 
 /** What the player asks of the car, each -1..1 or 0..1. */
-export interface Controls { throttle: number; brake: number; steer: number; handbrake: boolean }
+export interface Controls {
+  throttle: number; brake: number; steer: number; handbrake: boolean;
+  /** Only for the film driver: the car also brakes by itself for people, cars and kerbs, and stays on the road. A player's car does what it is told. */
+  careful?: boolean;
+}
 
-/** How the car moves, read by everything that looks or listens. */
-/** How a car drives and sounds. The defaults are the Cadillac (`NATURE` in `drive/car.ts`); top speed is the same for all: this is a stroll. */
+/** How a car drives and sounds. The defaults are the Cadillac (`NATURE` in `drive/car.ts`). */
 export interface Nature {
   /** Pulls and brakes this many times as hard as the Cadillac. */ pull: number; brake: number;
+  /** As fast as it goes, m/s. */ top: number;
+  /** How hard the tyres hold sideways, m/s2. Less of it slides sooner. */ grip: number;
   /** How much the body squats, dips, leans and floats: 1 is a sofa, 0.3 a sports car. */ soft: number;
   /** Turns of the engine a minute at rest and flat out, and how loud it is (1 is the Cadillac). */ idle: number; full: number; loud: number;
+  /** How fast each gear goes before the engine has given all, m/s. */ gears: readonly number[];
+  /** A change of gear: how long it takes (s), how much of the pull is gone meanwhile, and how hard it goes in: 0 is an automatic in oil, 1 a lever that is slammed. */ shift: { time: number; cut: number; hard: number };
   /** Recordings of its engine, by name, see `TAPES` in `drive/sound.ts`. Without one, or until it is loaded, the engine is made up. */ tape?: string;
 }
 
+/** One blow the car got. Everything that shows or sounds it compares `n` with the last one it knew. */
+export interface Bang {
+  /** Goes up by one with every blow. */ n: number;
+  /** How much speed it cost, m/s: 1 is a nudge, 4 hurts, 12 is a wall. */ force: number;
+  /** Where on the ground, and which way the blow pushed the car. */ x: number; z: number; nx: number; nz: number;
+  /** `wood` is a tree, a fence or a hut, `earth` a bush, a shore or a steep bank: neither throws sparks. */
+  what: 'wall' | 'post' | 'car' | 'kerb' | 'wood' | 'earth';
+}
+
+/** How the car moves, read by everything that looks or listens. */
 export interface CarState {
   /** On the ground, midway between the axles. */
   position: THREE.Vector3;
@@ -118,11 +135,26 @@ export interface CarState {
   spin: number;
   /** The body on its springs: radians and metres. Nose up is +pitch, leaning to the right is +roll. */
   pitch: number; roll: number; heave: number;
-  /** How the road lies under it where it is not flat, radians: uphill is +climb, the right side higher is +bank. */
-  climb?: number; bank?: number;
   throttle: number; brake: number; reverse: boolean;
   /** 0..1 idle to full. */
   rpm: number; gear: number;
+  /** 0..1, how much of the pull is gone because the gear is being changed. */
+  cut?: number;
+  // `Drive` always fills in what follows; a state written by hand (labs, tests) may leave it out and then nothing slides.
+  /** Sideways speed of the back axle, m/s, + is left. More than about 1 is a slide. */
+  slide?: number;
+  /** 0..1, how much the back tyres have let go, sliding, locked or spinning. This is what smokes and squeals. */
+  slip?: number;
+  /** How far the back wheels have turned, radians: in a burnout more than `spin`, locked less. */
+  spinRear?: number;
+  /** 0..1, how hard the body scrapes along something right now. */
+  scrape?: number;
+  /** The last blow. */
+  bang?: Bang;
+  /** 0 on a road .. 1 on a meadow. */
+  loose?: number;
+  /** How the ground under the car lies, radians, same signs as `pitch` and `roll`: on a kerb or a hill. Its height is `position.y`. */
+  lie?: { pitch: number; roll: number };
   /** Of the car this is; the Cadillac's when left out. `Drive` fills them in, so whoever sees the state knows the size and temper too. */
   size?: CarModel['size']; nature?: Nature;
 }
@@ -131,7 +163,11 @@ export interface CarState {
 export interface CarLights { head: boolean; brake: boolean; reverse: boolean; left: boolean; right: boolean }
 
 /** Something with a footprint that cars and people keep clear of. */
-export interface Obstacle { x: number; z: number; yaw: number; halfW: number; halfL: number; speed: number }
+export interface Obstacle {
+  x: number; z: number; yaw: number; halfW: number; halfL: number; speed: number;
+  /** What a crash did to it, for things that can be pushed away: m/s over the ground and radians a second, on top of `speed`. `Drive` adds to it when the player's car hits it; its owner (the traffic) moves it and lets it die down. Without it, it stands like a rock. */
+  knock?: { x: number; z: number; spin: number };
+}
 
 /** A model of a car the player can drive. Origin on the ground, midway between the axles, facing -z. */
 export interface CarModel {
@@ -172,6 +208,8 @@ export interface Fleet extends Part {
   kinds: { id: string; halfW: number; halfL: number; wheelbase: number; /** How common it is. */ weight: number; /** May stand at the kerb. */ parks: boolean }[];
   /** Puts parked cars down, once. */
   park(cars: { kind: number; x: number; z: number; yaw: number; seed: number }[]): void;
+  /** Moves a parked car that somebody has hit: its place in the list given to `park`, and where it stands now. */
+  move(parked: number, x: number, z: number, yaw: number): void;
   /** A car that moves. Returns its number. */
   add(kind: number, seed: number): number;
   place(car: number, x: number, z: number, yaw: number, steer: number, spin: number, lights: { brake: boolean; left: boolean; right: boolean }): void;

@@ -2,11 +2,12 @@ import { QUALITY, type Engine } from '../core/engine';
 import type { Place } from '../core/place';
 import type { CarEntry, CarLights } from '../core/types';
 import { World } from '../core/world';
+import { createTrail } from '../drive/trail';
 import { Headlamps } from './headlamps';
 import { GROUND, tiles, VOLUMES } from './light';
 import { START } from './plan';
 
-export interface City extends Place { lights: Headlamps; people: NonNullable<Place['people']>; train: { z: number; on: boolean } }
+export interface City extends Place { lights: Headlamps; people: NonNullable<Place['people']>; train: { z: number; on: boolean }; tidy(): void }
 
 /** Builds the whole place, one part after another, so the loading screen can show true progress. */
 export async function createCity(engine: Engine, entry: CarEntry, paint: string, tell: (share: number, label: string) => void): Promise<City> {
@@ -18,17 +19,18 @@ export async function createCity(engine: Engine, entry: CarEntry, paint: string,
   world.add(await createStreet(kit));
   await step(0.16, 'Raising the buildings'); world.add(await createBuildings(kit)); world.add(createSkyline(kit));
   await step(0.34, 'Hanging the signs'); world.add(await createSigns(kit));
-  await step(0.42, 'Filling the kerbs'); const fleet = createFleet(kit); world.add(createTraffic(kit, fleet));
+  await step(0.42, 'Filling the kerbs'); const fleet = createFleet(kit), traffic = createTraffic(kit, fleet); world.add(traffic);
   await step(0.5, 'Waking the neighbours'); const people = await createPeople(kit); world.add(people);
   await step(0.58, 'Bringing the car round'); const car = await entry.build(kit); car.setPaint(paint); world.scene.add(car.root); world.probe.hide(car.root); world.probe.gain.value = 2.8;
-  const lights = new Headlamps(world.scene, world.lamps, car, QUALITY[engine.quality].shadowSize);
+  // The lamps added last are the red ones of the car: they colour the smoke behind it.
+  const trail = createTrail(kit), before = world.lamps.all.length, lights = new Headlamps(world.scene, world.lamps, car, QUALITY[engine.quality].shadowSize); trail.tails = world.lamps.all.slice(before); world.add(trail);
   await step(0.64, 'Letting the light bounce'); world.scene.updateMatrixWorld(true);
   await world.bake(VOLUMES, GROUND, tiles(), (s) => tell(0.64 + s * 0.2, 'Letting the light bounce'));
   await step(0.85, 'Polishing the glass'); world.capture([START.x, 6, 168], 1);
   await step(0.88, 'Warming the engine'); await world.prepare();
   await step(1, 'Ready');
   const built = new Map([[entry.id, car]]), city: City = {
-    world, car, entry, lights, people, train, took,
+    world, car, entry, lights, people, train, took, tidy: traffic.tidy,
     async setCar(next, colour) {
       const model = built.get(next.id) ?? await next.build(kit); built.set(next.id, model); model.setPaint(colour); if (model === city.car) return;
       world.scene.remove(city.car.root); world.scene.add(model.root); world.probe.hide(model.root); world.clear(); lights.fit(model); city.car = model; city.entry = next;

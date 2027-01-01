@@ -29,12 +29,12 @@ export const RAMPS: Ramp[] = CROSSINGS.flatMap((c) => [-1, 1].map((s) => {
   for (let i = 0; i < 40 && Math.abs(k.d) > 0.002; i++) { if (c.walk === 'x') x += s * k.d; else z += s * k.d; k = kerbAt(x, z); }
   return { x, z, nx: k.nx, nz: k.nz };
 }));
-const rampGrid = new Map<string, Ramp[]>();
-for (const r of RAMPS) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = `${Math.floor(r.x / 8) + i},${Math.floor(r.z / 8) + j}`; rampGrid.set(k, [...(rampGrid.get(k) ?? []), r]); }
+const rampGrid = new Map<number, Ramp[]>(), NO_RAMP: Ramp[] = [], rampKey = (i: number, j: number) => (i + 500) * 1000 + j + 500;
+for (const r of RAMPS) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = rampKey(Math.floor(r.x / 8) + i, Math.floor(r.z / 8) + j); rampGrid.set(k, [...(rampGrid.get(k) ?? []), r]); }
 /** Height of the pavement: flat, but it comes down to the road at the zebras. */
 export function paveY(x: number, z: number): number {
   let drop = 0;
-  for (const r of rampGrid.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) ?? []) {
+  for (const r of rampGrid.get(rampKey(Math.floor(x / 8), Math.floor(z / 8))) ?? NO_RAMP) {
     const dx = x - r.x, dz = z - r.z, inward = -(dx * r.nx + dz * r.nz), along = Math.abs(dx * r.nz - dz * r.nx);
     if (inward < -0.4 || inward > RAMP.deep) continue;
     drop = Math.max(drop, (1 - smooth(RAMP.half, RAMP.half + RAMP.flare, along)) * (1 - Math.max(0, inward) / RAMP.deep));
@@ -100,7 +100,11 @@ export const POSTS: Post[] = NODES.flatMap((node) => {
 // ---- things on the pavement ----
 
 export type Kind = 'hydrant' | 'bin' | 'postbox' | 'news' | 'rack' | 'shelter' | 'cart' | 'callbox' | 'meter' | 'tree' | 'stack' | 'cone' | 'barrier' | 'bench' | 'bollard' | 'regs' | 'bags' | 'cabinet' | 'guard';
-export interface Thing { kind: Kind; x: number; z: number; yaw: number; seed: number; /** Metres along the kerb it needs to each side. */ half: number }
+export interface Thing { kind: Kind; x: number; z: number; yaw: number; seed: number; /** Metres along the kerb it needs to each side. */ half: number; /** Knocked over by the player's car, and which way it fell. */ down?: { x: number; z: number } }
+/** What gives way when a car drives into it: how much of the car's speed that costs, and how far from its middle the edge is that it falls over. Everything else stands. */
+export const THIN: Partial<Record<Kind, { costs: number; edge: number }>> = { cone: { costs: 0.01, edge: 0.15 }, regs: { costs: 0.04, edge: 0.03 }, meter: { costs: 0.05, edge: 0.06 }, bags: { costs: 0.05, edge: 0.3 }, bin: { costs: 0.08, edge: 0.26 }, callbox: { costs: 0.09, edge: 0.15 }, rack: { costs: 0.1, edge: 0.05 }, news: { costs: 0.13, edge: 0.22 } };
+/** Everything that was knocked over, in order. It lies there until the page is loaded again. */
+export const FELLED: Thing[] = [];
 export const HALF: Record<Kind, number> = { hydrant: 0.45, bin: 0.4, postbox: 0.4, news: 1.05, rack: 1.1, shelter: 2.3, cart: 1.4, callbox: 0.35, meter: 0.25, tree: 1, stack: 0.8, cone: 0.25, barrier: 0.9, bench: 1, bollard: 0.12, regs: 0.2, bags: 0.8, cabinet: 0.5, guard: 0.7 };
 /** Metres behind the kerb to the middle of it. */
 const BACK: Record<Kind, number> = { hydrant: 0.55, bin: 0.62, postbox: 0.72, news: 0.68, rack: 0.85, shelter: 0.85, cart: 0.9, callbox: 0.6, meter: 0.42, tree: 0.85, stack: 0.8, cone: 0.7, barrier: 0.7, bench: 0.9, bollard: 0.45, regs: 0.45, bags: 0.65, cabinet: 0.75, guard: 0.85 };
