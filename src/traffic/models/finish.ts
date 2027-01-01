@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { bakeTexture, hash1, hash2, type N } from '../../core/bake';
+import { calmShine } from '../../core/shine';
 import type { Kit } from '../../core/types';
 import { ART, artSheet, letterSheet, SHEET } from './letters';
 import { M } from './model';
@@ -115,7 +116,7 @@ export function finishes({ renderer, probe }: Pick<Kit, 'renderer' | 'probe'>, l
     let glow: N = vec3(0); const add = (k: M, v: N) => { glow = pick(is(part, k), v, glow); };
     add(M.Day, hot('#e8f0ff', 7).mul(misc.x).mul(small)); add(M.Beam, hot('#f3f6ff', 17).mul(misc.x).mul(s.fine ? 1 : 0.5).mul(more.w.lessThan(0.5).select(1, 0.12))); add(M.Tail, hot('#ff1410', 2.1).mul(lamp.x).add(hot('#ff1410', 2.6).mul(lamp.y)).mul(small)); add(M.Stop, hot('#ff1a12', 0.22).mul(lamp.x).add(hot('#ff1a12', 7.5).mul(lamp.y)));
     add(M.Turn, hot('#ff8a1a', 7).mul(flash)); add(M.Red, hot('#ff120c', 0.12).mul(lamp.x).add(hot('#ff120c', 0.5).mul(lamp.y))); add(M.Plate, color.mul(0.3).mul(lamp.x)); add(M.Sign, mix(hot('#ffe9bd', 1.15), hot('#ffe9bd', 0.015), ink).mul(misc.y));
-    m.emissiveNode = glow;
+    m.emissiveNode = glow; m.outputNode = calmShine();
   }
 
   const inst = { at: attribute('iAt', 'vec4'), was: attribute('iWas', 'vec4'), paint: varying(attribute('iPaint', 'vec4')), lamp: varying(attribute('iLamp', 'vec4')), misc: varying(attribute('iMisc', 'vec4')) };
