@@ -14,7 +14,7 @@ import { apart, footprint, hit, pointBox, type Box } from './shape';
  */
 const H = 1 / 120;
 /** The Cadillac's; other cars name only what they do differently. */
-export const NATURE: Nature = { pull: 1, brake: 1, top: 110 / 3.6, grip: 8.2, soft: 1, idle: 470, full: 2700, loud: 1 };
+export const NATURE: Nature = { pull: 1, brake: 1, top: 110 / 3.6, grip: 8.2, soft: 1, idle: 470, full: 2700, loud: 1, gears: [9.5, 15.5, 23.5, 34], shift: { time: 0.42, cut: 0.6, hard: 0.25 } };
 const FAST = NATURE.top, BACK = 5.5, LOCK = 0.55, SIDEWAYS = 5.4;
 /** Full brakes, and what the film car dares to do by itself, m/s2. */
 export const BRAKE = 7.4;
@@ -44,7 +44,7 @@ export class Drive {
   /** Its own footprint, for traffic and people. */
   readonly body: Obstacle;
   private now = new Float64Array(F.count); private was = new Float64Array(F.count);
-  private rest = 0; private wish = 0; private push = 0; private pedal = 0; private turbine = 0; private shift = 1; private gear = 1; private reverse = false; private stood = 0; private fresh = false; private held = 0;
+  private rest = 0; private wish = 0; private push = 0; private pedal = 0; private turbine = 0; private shift = 1; private gear = 1; private keen = 0; private cut = 0; private reverse = false; private stood = 0; private fresh = false; private held = 0;
   private need = 0; private needPeople = 0; private tick = 0; private surge = 0; private sway = 0;
   /** How fast the tread of the back wheels runs, m/s; how far the tyres have let go; how hard it scrapes; seconds since the last blow. */
   private roll = 0; private slip = 0; private scrape = 0; private calm = 9; private polite = false; private ground = [0, 0, 0, 0];
@@ -60,8 +60,8 @@ export class Drive {
 
   /** Puts it down, at rest unless told to roll already. */
   reset(x: number, z: number, yaw: number, speed = 0) {
-    const n = this.now; n.fill(0); n[F.x] = x; n[F.z] = z; n[F.yaw] = yaw; n[F.v] = speed; this.gear = speed > 6 ? 2 : 1; n[F.rpm] = speed / 9;
-    this.roll = speed; this.slip = this.scrape = 0; this.calm = 9; this.ground.fill(0); this.rest = this.wish = this.push = this.pedal = this.stood = this.held = this.need = this.needPeople = this.surge = this.sway = this.dPitch = this.dRoll = this.dHeave = this.tick = 0; this.turbine = n[F.rpm]; this.shift = 1; this.reverse = this.fresh = this.guarding = false; this.loose = this.up = 0; if (this.bed.open) { this.loose = this.bed.loose?.(x, z) ?? 0; this.lay(); } this.was.set(n); this.show(1);
+    const n = this.now; n.fill(0); n[F.x] = x; n[F.z] = z; n[F.yaw] = yaw; n[F.v] = speed; this.gear = 1; while (this.gear < this.nature.gears.length && speed > 0.42 * this.nature.gears[this.gear - 1]) this.gear++; n[F.rpm] = Math.min(1, speed / this.nature.gears[this.gear - 1]);
+    this.roll = speed; this.slip = this.scrape = 0; this.calm = 9; this.ground.fill(0); this.rest = this.wish = this.push = this.pedal = this.stood = this.held = this.need = this.needPeople = this.surge = this.sway = this.dPitch = this.dRoll = this.dHeave = this.tick = 0; this.turbine = n[F.rpm]; this.shift = 1; this.keen = this.cut = 0; this.reverse = this.fresh = this.guarding = false; this.loose = this.up = 0; if (this.bed.open) { this.loose = this.bed.loose?.(x, z) ?? 0; this.lay(); } this.was.set(n); this.show(1);
   }
 
   step(dt: number, controls: Controls, obstacles: Obstacle[], walkers: Obstacle[]) {
@@ -74,7 +74,7 @@ export class Drive {
 
   private show(k: number) {
     const a = this.was, b = this.now, s = this.state, lie = s.lie!, mix = (i: number) => a[i] + (b[i] - a[i]) * k;
-    s.position.set(mix(F.x), mix(F.y), mix(F.z)); s.yaw = mix(F.yaw); s.speed = mix(F.v); s.steer = mix(F.steer); s.spin = mix(F.spin); s.pitch = mix(F.pitch); s.roll = mix(F.roll); s.heave = mix(F.heave); s.throttle = mix(F.throttle); s.brake = mix(F.brake); s.rpm = mix(F.rpm); s.slide = mix(F.rear); s.spinRear = mix(F.back); s.slip = this.slip; s.scrape = this.scrape; s.loose = this.loose; lie.pitch = mix(F.tip); lie.roll = mix(F.tilt);
+    s.position.set(mix(F.x), mix(F.y), mix(F.z)); s.yaw = mix(F.yaw); s.speed = mix(F.v); s.steer = mix(F.steer); s.spin = mix(F.spin); s.pitch = mix(F.pitch); s.roll = mix(F.roll); s.heave = mix(F.heave); s.throttle = mix(F.throttle); s.brake = mix(F.brake); s.rpm = mix(F.rpm); s.slide = mix(F.rear); s.spinRear = mix(F.back); s.slip = this.slip; s.scrape = this.scrape; s.loose = this.loose; s.cut = this.cut; lie.pitch = mix(F.tip); lie.roll = mix(F.tilt);
     s.reverse = this.reverse; s.gear = this.reverse ? -1 : this.gear; footprint(this.size, s.position.x, s.position.z, s.yaw, this.body); this.body.speed = s.speed;
   }
 
@@ -102,12 +102,14 @@ export class Drive {
     const people = this.needPeople, hard = this.need; this.guarding = v > 0.02 ? people > (this.guarding ? 0.6 : 1.8) || hard > (this.guarding ? 1 : 2.4) : people > 50 || hard > 50;
     const guard = this.guarding ? Math.min(GUARD, Math.max(people, hard) * 1.06 + 0.1) : 0;
 
-    // Engine. The converter lets it rev before the car follows, and every change of gear is a soft sigh. A foot flat on the floor changes down.
+    // Engine. The converter lets it rev before the car follows. A foot flat on the floor changes down, and so does a hard driver who brakes; after that driver lifts, the gear stays in for a while.
     this.push = damp(this.push, guard > 0 ? 0 : go, (go > this.push ? 0.13 : 0.07) * (polite ? 1 : 0.65), H); n[F.throttle] = this.push;
-    const wide = own.top / FAST, up = (this.gear === 1 ? 4.5 + 5 * this.push : 9 + 9 * this.push) * wide, down = (this.gear === 3 ? 6.5 + 6.5 * this.push : 2 + 3 * this.push) * wide;
-    if (this.shift >= 1 && !this.reverse) { if (this.gear < 3 && v > up) { this.gear++; this.shift = 0; } else if (this.gear > 1 && v < down) { this.gear--; this.shift = 0.35; } }
-    this.shift = Math.min(1, this.shift + H / 0.45); const slump = 1 - 0.35 * Math.sin(Math.PI * this.shift) ** 2, top = this.reverse ? BACK : own.top;
-    const force = this.push * pull(v) * own.pull * (this.reverse ? 0.45 : slump) * clamp((top - v) / 1.1 + 0.22, 0, 1);
+    const { gears, shift: change } = own, firm = change.hard * this.pedal; this.keen = this.push > this.keen ? this.push : damp(this.keen, this.push, 0.05 + 1.6 * change.hard, H);
+    if (this.shift >= 1 && !this.reverse) { const g = this.gear; if (g < gears.length && v > (0.42 + 0.46 * this.keen + 0.3 * firm) * gears[g - 1]) { this.gear++; this.shift = 0; } else if (g > 1 && v < (0.22 + 0.56 * this.push + 0.25 * firm) * gears[g - 2]) { this.gear--; this.shift = 0.25; } }
+    // A change of gear: the pull is gone and the nose sinks, then the next gear bites with a shove and lifts it again.
+    const before = this.shift, x = (this.shift = Math.min(1, before + H / change.time)), jolt = (0.5 + 0.5 * own.soft) * change.hard * this.push; if (before < 1 && !this.reverse) { if (before <= 0) this.dPitch -= 0.09 * jolt; else if (before < 0.7 && x >= 0.7) this.dPitch += 0.2 * jolt; }
+    this.cut = this.reverse ? 0 : change.cut * (polite ? 0.6 : 1) * smooth(0, 0.15, x) * (1 - smooth(0.5, 0.8, x)); const bite = 1 - this.cut + 0.2 * change.hard * Math.sin(Math.PI * clamp((x - 0.75) / 0.25, 0, 1)), top = this.reverse ? BACK : own.top;
+    const force = this.push * pull(v) * own.pull * (this.reverse ? 0.45 : bite) * clamp((top - v) / 1.1 + 0.22, 0, 1);
 
     // The back wheels: rolling, spinning or locked. More pull than the rubber can take spins them a little; the handbrake locks them, or lets them spin freely under a working engine.
     const rear = n[F.rear], burn = yank && this.push > 0.2 && !this.reverse, hold = grip * BITE, over = polite ? 0 : Math.max(0, force - hold);
@@ -118,8 +120,8 @@ export class Drive {
     if (burn) drive = rub * (gap / across) * clamp(1 - v0 / (1.6 + 6.5 * Math.abs(this.wish)), 0, 1); else if (yank) { drive = 0; lose += (rub * v) / (Math.hypot(v, rear) || 1); } else if (c.handbrake) lose += 3.1;
     // Let go in a burnout, the wheels still spin for a moment and throw it forwards.
     if (!burn && !yank && gap * dir > 1.5 && this.push > 0.2) drive = Math.max(Math.abs(drive), hold * this.push) * dir;
-    const wheel = Math.max(v, Math.abs(this.roll)) / (this.reverse ? 9 : [11, 20, 34][this.gear - 1] * wide); this.turbine = damp(this.turbine, wheel, 0.09, H);
-    n[F.rpm] = clamp(this.turbine + this.push * 0.5 * Math.pow(Math.max(0, 1 - this.turbine), 1.5), 0, 1);
+    const wheel = Math.max(v, Math.abs(this.roll)) / (this.reverse ? 9 : gears[this.gear - 1]); this.turbine = damp(this.turbine, wheel, 0.09, H);
+    n[F.rpm] = clamp(this.turbine + this.push * (1 - this.cut) * 0.5 * Math.pow(Math.max(0, 1 - this.turbine), 2.6), 0, 1);
 
     // Brakes.
     this.pedal = damp(this.pedal, stop, 0.055, H); const foot = Math.min(this.pedal * BRAKE * own.brake, grip);

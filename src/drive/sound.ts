@@ -3,6 +3,7 @@ import { clamp, rng, smooth } from '../core/math';
 import type { Bang, CarState, Frame } from '../core/types';
 import { blinks } from './blink';
 import { NATURE } from './car';
+import { fetchTakes, ground, type Loop, LOOPS, type Shelf, strike, type Take, tread } from './takes';
 
 /** What the picture knows and the car does not. */
 export interface Heard { train?: { z: number; on: boolean } | null; muted?: boolean; left?: boolean; right?: boolean; /** Out in the open: no city, a dry road, wind and birds instead. Trees, water close by, and height of the place, 0..1. */ wild?: { trees: number; water: number; high: number } }
@@ -71,17 +72,25 @@ export class Blows {
   }
 }
 
+/** How loud each recorded loop is at most. Measured with `D.sound` in `/?lab=drive`. */
+const LEVEL: Record<Loop, number> = { 'tyre-wet': 0.75, 'tyre-dry': 0.75, 'tyre-locked': 0.6, 'tyre-spin': 0.5, meadow: 0.65, scrape: 0.6 };
+/** See `turn`. */
+const BEND = 1.7;
+
 /** The three notes of a howling tyre, one above the other, and how each wavers. */
 const NOTES = [1, 1.53, 2.37], WAVER = [7.3, 9.1, 5.7];
 
 /**
- * Everything one hears, made from noise and arithmetic, except for the recorded engines. Loops are written once; after that only volumes, pitches and
+ * Everything one hears. The engines, the tyres that let go, blows and changes of gear are recorded (`TAPES`, `takes.ts`); the rest, and whatever
+ * is not loaded yet, is made from noise and arithmetic. Loops are written once; after that only volumes, pitches and
  * filters are moved. Give it an OfflineAudioContext to measure it.
  */
 export class Sound {
   private ctx: BaseAudioContext | null; private level = 0.7; private made: ReturnType<Sound['build']> | null = null;
-  private r = rng(1959); private heard = 0; private eye: At = { x: 0, y: 0, z: 0 }; private yaw = 0; private tick = false; private siren = 38; private clicks = 0; private last = { heave: 0, rise: 0, thud: 0, throttle: 0, gear: 0, spin: 0, rear: 0 }; private sigh = 0; private push = 0; private dip = 0; private over = 0; private rubber: Rubber = { scrub: 0, howl: 0, spray: 0, fast: 0 }; private blows = new Blows(); private blow: { stop(): void } | null = null; private watch = 0;
+  private r = rng(1959); private heard = 0; private eye: At = { x: 0, y: 0, z: 0 }; private yaw = 0; private tick = false; private siren = 38; private clicks = 0; private last = { heave: 0, rise: 0, thud: 0, throttle: 0, gear: 0, spin: 0, rear: 0 }; private sigh = 0; private push = 0; private over = 0; private rubber: Rubber = { scrub: 0, howl: 0, spray: 0, fast: 0 }; private blows = new Blows(); private blow: { stop(): void } | null = null; private watch = 0;
   private reels = new Map<string, Reel | null>();
+  /** The recordings of `takes.ts`, once they are here; `asked` so that they are fetched only once. */
+  private shelf: { takes: Shelf['takes']; loops: Record<Loop, { from: AudioBufferSourceNode; gain: GainNode }>; open: BiquadFilterNode } | null = null; private asked = false; private treads = tread(); private turns = 0; private blip = 0; private popped = -9;
 
   constructor(ctx?: BaseAudioContext) { this.ctx = ctx ?? null; if (ctx) this.made = this.build(ctx); }
 
@@ -90,7 +99,7 @@ export class Sound {
     if (!this.ctx) { if (typeof AudioContext === 'undefined') return; const c = new AudioContext({ latencyHint: 'interactive' }); this.ctx = c; this.made = this.build(c); this.watch = window.setInterval(() => { if (this.made && c.currentTime - this.heard > 0.35) this.made.scene.gain.setTargetAtTime(0, c.currentTime, 0.12); }, 200); }
     const c = this.ctx as AudioContext; if (c.state === 'suspended') void c.resume();
   }
-  dispose() { clearInterval(this.watch); if (this.ctx && 'close' in this.ctx) void (this.ctx as AudioContext).close(); this.ctx = this.made = null; this.reels.clear(); }
+  dispose() { clearInterval(this.watch); if (this.ctx && 'close' in this.ctx) void (this.ctx as AudioContext).close(); this.ctx = this.made = this.shelf = null; this.asked = false; this.reels.clear(); }
 
   /** Fetches the recordings of an engine. If that fails, the made-up engine simply goes on. */
   async load(name: string) {
@@ -105,6 +114,17 @@ export class Sound {
       m.chain(into, m.filter('peaking', pipe.deep[0], 1, pipe.deep[1]), m.filter('peaking', pipe.body[0], 1.1, pipe.body[1]), m.filter('peaking', pipe.bite[0], 0.9, pipe.bite[1]), grit, warm, open, out, m.scene); m.wet(out, 0.3);
       for (const s of [idle, cruise, load]) s.from.start(0, LEAD); this.reels.set(name, { idle, cruise, load, pipe, open, out });
     } catch { /* keeps the made-up one */ }
+  }
+
+  /** Fetches the recordings of tyres, blows and gears, and puts them in the place of the made-up ones. If that fails, those simply go on. */
+  async gather() {
+    const c = this.ctx, m = this.made; if (!c || !m || this.asked) return; this.asked = true;
+    try {
+      const { loops, takes } = await fetchTakes(c); if (this.made !== m) return;
+      const open = m.filter('lowpass', 3000, 0.4), strands = {} as Record<Loop, { from: AudioBufferSourceNode; gain: GainNode }>; open.connect(m.scene); m.wet(open, 0.3);
+      for (const name of Object.keys(LOOPS) as Loop[]) { const from = c.createBufferSource(), gain = m.gain(0); from.buffer = loops[name]; from.loop = true; from.loopStart = LEAD; from.loopEnd = LEAD + LOOPS[name]; m.chain(from, gain, open); from.start(0, LEAD + this.r() * LOOPS[name]); strands[name] = { from, gain }; }
+      for (const g of [m.scrub, m.howl, m.spray, m.rasp]) g.disconnect(); for (const s of [m.scrubs, m.howls, m.drops, m.rasps]) s.stop(); this.shelf = { takes, loops: strands, open };
+    } catch { /* keeps the made-up ones */ }
   }
 
   /** 0..1, as on a slider. */
@@ -188,7 +208,7 @@ export class Sound {
 
     const wave = c.createPeriodicWave(new Float32Array(14), new Float32Array([0, 0.34, 0.66, 1, 0.92, 0.7, 0.52, 0.38, 0.26, 0.17, 0.11, 0.07, 0.04, 0.02]));
     return {
-      master, scene, send, soft, hard, softG, hardG, open, v8, warm, sigh, intake, tyre, hiss, hissF, floor, wind, windF, grass, grassF, leaves, water, dry, scrubs, scrub, notes, howl, drops, spray, rasps, rasp, crash, far, hum, pass, passP, rail, railP, railF, wave, gain, filter, chain, wet,
+      master, scene, send, soft, hard, softG, hardG, open, v8, warm, sigh, intake, tyre, hiss, hissF, floor, wind, windF, grass, grassF, leaves, water, dry, scrubs, scrub, notes, howls, howl, drops, spray, rasps, rasp, crash, far, hum, pass, passP, rail, railP, railF, wave, gain, filter, chain, wet,
       relay: this.hit(c, 0.05, (t, w) => Math.sin(2 * Math.PI * 940 * t) * Math.exp(-t / 0.004) + 0.5 * Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t / 0.011) + 0.35 * w * Math.exp(-t / 0.0015)),
       thud: this.hit(c, 0.3, (t, w) => Math.sin(2 * Math.PI * (46 * t + 0.9 * (1 - Math.exp(-t / 0.03)))) * Math.exp(-t / 0.07) + 0.12 * w * Math.exp(-t / 0.018)),
       snap: this.hit(c, 0.14, (t, w) => w * (Math.exp(-t / 0.0035) + (t > 0.062 ? 0.75 * Math.exp(-(t - 0.062) / 0.005) : 0)) + 0.3 * Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-t / 0.006)),
@@ -214,15 +234,17 @@ export class Sound {
     const hurt = this.blows.next(s, now), { last } = this, rear = s.spinRear ?? s.spin; if (dt > 0) { const over = ((Math.abs(rear - last.rear) - Math.abs(s.spin - last.spin)) * (s.size?.wheelRadius ?? 0.36)) / dt; this.over += ((Math.abs(over) < 90 ? over : 0) - this.over) * (1 - Math.exp(-dt / 0.05)); } last.rear = rear; last.spin = s.spin;
     set(m.scene.gain, info.muted ? 0 : 1, info.muted ? 0.07 : 0.25); if (info.muted) return;
     const v = Math.abs(s.speed), pace = rush(v), t = f.t, x = s.position.x, z = s.position.z;
-    // A change of gear: for a moment the engine has nothing to push against.
-    if (s.gear !== last.gear) { if (s.gear > 0 && last.gear > 0) this.dip = s.gear > last.gear ? 1 : 0.4; last.gear = s.gear; } this.dip *= Math.exp(-dt / 0.16); const load = clamp(s.throttle, 0, 1), work = load * (1 - 0.55 * this.dip);
+    if (!this.asked) void this.gather();
+    // A change of gear: for a moment the engine has nothing to push against. Changing down, a hard driver gives it a stab of throttle so that it catches up.
+    const own = s.nature ?? NATURE, firm = own.shift.hard, load = clamp(s.throttle, 0, 1), cut = s.cut ?? 0; if (s.gear !== last.gear) { this.change(s, last.gear, load, firm, now); last.gear = s.gear; } this.blip *= Math.exp(-dt / 0.13); const work = Math.max(load * (1 - 0.85 * cut), 0.7 * this.blip), turns = clamp(s.rpm + 0.1 * this.blip - 0.05 * firm * cut, 0, 1);
 
     // Engine. At idle it never quite settles.
-    const lope = (Math.sin(t * 5.1) * 0.5 + Math.sin(t * 8.3 + 1) * 0.3 + Math.sin(t * 2.2) * 0.4) * (1 - smooth(0.02, 0.18, s.rpm)), own = s.nature ?? NATURE, rate = (own.idle + (own.full - own.idle) * s.rpm + lope * 11) / REV; set(m.soft.playbackRate, rate, 0.03); set(m.hard.playbackRate, rate, 0.03);
-    set(m.softG.gain, 0.62 - 0.32 * work); set(m.hardG.gain, 0.06 + 0.62 * work); set(m.open.frequency, 330 + 620 * work + 620 * s.rpm, 0.07); const tape = own.tape ? this.reels.get(own.tape) : null, power = own.loud * (0.62 + 0.42 * work + 0.2 * s.rpm + lope * 0.05) * (1 - 0.45 * this.dip * load) * (1 + 0.3 * Math.max(0, pace - 1)); if (tape === undefined) void this.load(own.tape!);
+    const lope = (Math.sin(t * 5.1) * 0.5 + Math.sin(t * 8.3 + 1) * 0.3 + Math.sin(t * 2.2) * 0.4) * (1 - smooth(0.02, 0.18, s.rpm)), rate = (own.idle + (own.full - own.idle) * turns + lope * 11) / REV; set(m.soft.playbackRate, rate, 0.03); set(m.hard.playbackRate, rate, 0.03);
+    set(m.softG.gain, 0.62 - 0.32 * work); set(m.hardG.gain, 0.06 + 0.62 * work); set(m.open.frequency, 330 + 620 * work + 620 * s.rpm, 0.07); const tape = own.tape ? this.reels.get(own.tape) : null, power = own.loud * (0.62 + 0.42 * work + 0.2 * s.rpm + lope * 0.05) * (1 - (0.4 + 0.2 * firm) * cut * load) * (1 + 0.3 * Math.max(0, pace - 1)); if (tape === undefined) void this.load(own.tape!);
     set(m.v8.gain, tape ? 0 : 0.26 * power, tape ? 0.4 : 0.05); for (const r of this.reels.values()) if (r && r !== tape) set(r.out.gain, 0);
-    if (load > last.throttle) this.push = Math.min(1, this.push + (load - last.throttle) * 1.6); this.push *= Math.exp(-dt / 0.7); if (tape) { set(tape.out.gain, tape.pipe.loud * power * (1 + tape.pipe.kick * this.push)); this.turn(tape, set, rate * REV / own.idle, s.rpm, work); } set(m.intake.gain, 0.05 * load * (0.3 + s.rpm));
+    if (load > last.throttle) this.push = Math.min(1, this.push + (load - last.throttle) * 1.6); this.push *= Math.exp(-dt / 0.7); if (tape) { set(tape.out.gain, tape.pipe.loud * power * (1 + tape.pipe.kick * this.push)); this.turn(tape, set, rate * REV / own.idle, turns, work, own.full / own.idle); } set(m.intake.gain, 0.05 * load * (0.3 + s.rpm));
     // Foot off the pedal: the exhaust breathes out.
+    if (firm > 0.5 && last.throttle - load > 0.02 && last.throttle > 0.5 && s.rpm > 0.5) this.pop(0.34, now);
     if (last.throttle - load > 0.002 && s.rpm > 0.15) this.sigh = Math.min(1, this.sigh + (last.throttle - load) * 2.2); this.sigh *= Math.exp(-dt / 0.55); set(m.sigh.gain, 0.16 * this.sigh * (0.4 + s.rpm)); last.throttle = load;
 
     // Wheels and air. Turning scrubs a little.
@@ -230,10 +252,15 @@ export class Sound {
     if (dt > 0) { const rise = (s.heave - last.heave) / dt, kick = Math.abs(rise - last.rise) / dt; if (kick > 0.55 * Math.max(1, v / 16.7) && v > 2 && now - last.thud > 0.32) { last.thud = now; this.shot(m.thud, clamp(kick * 0.09, 0, 0.13), 0, 0.9 + this.r() * 0.2, 0.1); } last.heave = s.heave; last.rise = rise; }
 
     // Tyres that have let go. The faster they rub, the higher. On a dry road nothing splashes, on a meadow nothing howls: stalks and earth fly instead, also when it only rolls.
-    const tyres = rub(this.rubber, s.slip ?? 0, s.slide ?? 0, v, this.over), fast = Math.min(tyres.fast, 18); set(m.scrub.gain, 0.16 * Math.max(tyres.scrub, loose * 0.6 * tyres.howl)); set(m.howl.gain, 0.13 * tyres.howl * hard); set(m.spray.gain, 0.14 * Math.max(tyres.spray * Math.max(wet, 0.25, loose), 0.35 * loose * Math.min(1, pace)));
+    const tyres = rub(this.rubber, s.slip ?? 0, s.slide ?? 0, v, this.over), fast = Math.min(tyres.fast, 18), { shelf } = this;
+    if (shelf) {
+      const { loud, rate } = ground(this.treads, tyres, v, pace, wet, loose, rasp(s.scrape ?? 0, v), t); set(shelf.open.frequency, 2200 + 420 * fast + 2600 * loud.scrape + 1500 * loose * Math.min(1, pace), 0.07);
+      for (const name in shelf.loops) { const k = name as Loop, { from, gain } = shelf.loops[k]; set(gain.gain, LEVEL[k] * loud[k], k === 'scrape' ? 0.03 : 0.05); if (loud[k] > 0.001) set(from.playbackRate, rate[k]); }
+    } else { set(m.scrub.gain, 0.16 * Math.max(tyres.scrub, loose * 0.6 * tyres.howl)); set(m.howl.gain, 0.13 * tyres.howl * hard); set(m.spray.gain, 0.14 * Math.max(tyres.spray * Math.max(wet, 0.25, loose), 0.35 * loose * Math.min(1, pace)));
     if (fast > 0.1 || loose > 0) { set(m.scrubs.playbackRate, 0.65 + 0.045 * fast); set(m.drops.playbackRate, 0.75 + 0.03 * fast); for (let i = 0; i < NOTES.length; i++) set(m.notes[i].frequency, NOTES[i] * (400 + 30 * fast) * (1 + 0.05 * Math.sin(t * WAVER[i] + i) + 0.035 * Math.sin(t * WAVER[i] * 2.3 + 2 * i))); }
-    // Bodywork.
-    set(m.rasp.gain, 0.135 * rasp(s.scrape ?? 0, v), 0.03); set(m.rasps.playbackRate, 0.6 + 0.045 * Math.min(v, 20)); if (hurt) { last.thud = now; this.crash(hurt); }
+      set(m.rasp.gain, 0.135 * rasp(s.scrape ?? 0, v), 0.03); set(m.rasps.playbackRate, 0.6 + 0.045 * Math.min(v, 20));
+    }
+    if (hurt) { last.thud = now; this.crash(hurt); }
 
     if (wild) this.outside(now, t, wild, set); else if (this.was) { for (const g of [m.grass, m.leaves, m.water]) set(g.gain, 0, 0.3); } this.was = !!wild; if (wild) { for (const g of [...m.far, m.hum, m.pass, m.rail]) set(g.gain, 0, 0.3); set(m.send.gain, 0.12, 0.3); this.relay(t, info); this.clicks = Math.max(0, this.clicks - dt * 9); return; }
 
@@ -249,9 +276,9 @@ export class Sound {
     this.clicks = Math.max(0, this.clicks - dt * 9);
   }
 
-  /** Three recordings become one engine. Real pitch rises with the turns; tape stretched that far would squeak, so here it rises less: not quite twofold from rest to flat out, where the strongest note is the real beat of the cylinders. */
-  private turn(tape: Reel, set: (p: AudioParam, v: number, slow?: number) => void, turns: number, rpm: number, load: number) {
-    const pitch = Math.pow(Math.max(0.5, turns), tape.pipe.stretch), rolling = smooth(0.03, 0.3, rpm), pull = load * (0.45 + 0.55 * rolling); for (const s of [tape.idle, tape.cruise, tape.load]) set(s.from.playbackRate, pitch * s.pitch, 0.04);
+  /** Three recordings become one engine. Real pitch rises with the turns; tape stretched that far would squeak, so here it rises less: not quite twofold from rest to flat out, where the strongest note is the real beat of the cylinders. Most of that rise is kept for the upper half (`BEND`), where the gears are changed: there a step is heard best. */
+  private turn(tape: Reel, set: (p: AudioParam, v: number, slow?: number) => void, turns: number, rpm: number, load: number, most: number) {
+    const pitch = 1 + (Math.pow(most, tape.pipe.stretch) - 1) * (turns > 1 ? Math.pow((turns - 1) / (most - 1), BEND) : (turns - 1) / 3), rolling = smooth(0.03, 0.3, rpm), pull = load * (0.45 + 0.55 * rolling); for (const s of [tape.idle, tape.cruise, tape.load]) set(s.from.playbackRate, pitch * s.pitch, 0.04);
     set(tape.idle.gain.gain, tape.pipe.rest * Math.sqrt(1 - rolling) * (1 - 0.35 * pull), 0.09); set(tape.cruise.gain.gain, Math.sqrt(rolling) * (1 - 0.6 * pull), 0.09); set(tape.load.gain.gain, 0.95 * Math.sqrt(pull), 0.07);
     const [shut, wide] = tape.pipe.open; set(tape.open.frequency, shut + (wide - shut) * Math.min(1, 0.65 * load + 0.25 * rpm + 0.3 * tape.pipe.kick * this.push), 0.08);
   }
@@ -274,10 +301,19 @@ export class Sound {
   private side(x: number, z: number) { const dx = x - this.eye.x, dz = z - this.eye.z, d = Math.hypot(dx, dz) || 1; return clamp((dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw)) / d, -1, 1); }
   /** One blow, from where it fell. Hard ones are deeper. */
   private crash(b: Bang) {
-    const m = this.made!, pan = this.side(b.x, b.z) * 0.7, rate = 1.14 - 0.2 * clamp(b.force / 12, 0, 1), parts = blow(b.what, b.force); for (const k in parts) { const loud = parts[k as Layer]!; if (loud > 0.01) this.shot(m[k as Layer], loud, pan, rate * (0.95 + this.r() * 0.1), 0.42, m.crash); }
+    const m = this.made!, pan = this.side(b.x, b.z) * 0.7, rate = 1.14 - 0.2 * clamp(b.force / 12, 0, 1); if (this.shelf) { const parts = strike(b.what, b.force); for (const k in parts) this.take(k as Take, parts[k as Take]! * 0.82, pan, rate * (0.95 + this.r() * 0.1), 0.35, m.crash); return; } const parts = blow(b.what, b.force); for (const k in parts) { const loud = parts[k as Layer]!; if (loud > 0.01) this.shot(m[k as Layer], loud, pan, rate * (0.95 + this.r() * 0.1), 0.42, m.crash); }
   }
-  private shot(b: AudioBuffer, loud: number, pan: number, rate: number, echo: number, into: AudioNode = this.made!.scene) {
-    const m = this.made!, c = this.ctx!, s = c.createBufferSource(), g = m.gain(loud), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate; p.pan.value = pan; m.chain(s, g, p, into); if (echo) m.wet(g, echo); s.start(); s.onended = () => { p.disconnect(); g.disconnect(); };
+  /** What one hears when the gear changes: a latch in oil, or a lever that goes home in the middle of the change, and the exhaust that spits. */
+  private change(s: CarState, was: number, load: number, firm: number, now: number) {
+    if (!was || !s.gear) return; const up = s.gear > was && was > 0, hard = firm > 0.5, late = hard ? (s.nature ?? NATURE).shift.time * 0.3 : 0.04; this.take(hard ? 'gear-hard' : 'gear-soft', (hard ? 0.34 : 0.18) * (0.45 + 0.55 * load), 0, (up ? 1 : 0.93) * (0.96 + this.r() * 0.08), 0.1, undefined, late);
+    if (hard && up && load > 0.6) this.pop(0.5 * load, now); if (hard && !up && s.gear > 0 && was > 0) this.blip = 1;
+  }
+  /** Unburnt fuel goes off in the side pipes. Never twice within a second. */
+  private pop(loud: number, now: number) { if (now - this.popped < 1) return; this.popped = now; this.take('pops', loud, 0, 0.9 + this.r() * 0.2, 0.45); }
+  /** One of the short recordings; the two of a kind take turns. */
+  private take(name: Take, loud: number, pan: number, rate: number, echo: number, into?: AudioNode, late = 0) { const both = this.shelf?.takes[name]; if (!both || loud < 0.01) return; const { buffer, from } = both[this.turns++ % both.length]; this.shot(buffer, loud, pan, rate, echo, into, late, from); }
+  private shot(b: AudioBuffer, loud: number, pan: number, rate: number, echo: number, into: AudioNode = this.made!.scene, late = 0, from = 0) {
+    const m = this.made!, c = this.ctx!, s = c.createBufferSource(), g = m.gain(loud), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate; p.pan.value = pan; m.chain(s, g, p, into); if (echo) m.wet(g, echo); s.start(late ? c.currentTime + late : 0, from); s.onended = () => { p.disconnect(); g.disconnect(); };
   }
 
   /** Somebody took a picture there. */

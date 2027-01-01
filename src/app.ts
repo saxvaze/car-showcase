@@ -151,7 +151,7 @@ export class App {
       const blink = f.t % 0.8 < 0.45, on: CarLights = { head: this.lamps, brake: s.brake > 0.05, reverse: s.reverse, left: turn.left && blink, right: turn.right && blink };
       car.root.position.copy(s.position); car.root.rotation.set(s.lie!.pitch, s.yaw, -s.lie!.roll, 'YXZ'); car.pose(s); car.setLights(on); car.update?.(f); lights.update(s, on, world.camera.position);
       if (this.film) this.cinema!.update(dt, s, f); else this.cam.update(dt, s, world.camera, f);
-      this.ui.hud({ kmh: Math.abs(s.speed) * 3.6, gear: s.reverse ? 'R' : 'D', place: this.roads.nameAt(s.position.x, s.position.z), camera: this.cam.mode, cinema: this.film, lights: this.lamps });
+      this.ui.hud({ kmh: Math.abs(s.speed) * 3.6, gear: s.gear, stick: s.nature!.shift.hard > 0.5 ? s.nature!.gears.length : 0, place: this.roads.nameAt(s.position.x, s.position.z), camera: this.cam.mode, cinema: this.film, lights: this.lamps });
     } else if (this.mode === 'photo') { this.input.controls(); this.photo(dt); } else this.rest(dt, '');
     if (live) this.still.since = 0;
     if (!this.finished) { world.view.u.fade.value = this.fade; world.update(dt, !live); world.render(live ? dt : 1 / 60, live); }

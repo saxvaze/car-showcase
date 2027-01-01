@@ -2,7 +2,7 @@
 
 A drive through a city that is still awake, or along a country road in the sun. Pick a car in the garage, pick a road, and cruise, or let the tail out. There is nothing to win: it is here to look good in a browser, and to be fun to drive.
 
-Everything you see and hear is made in code: no models or textures are loaded, and only two sounds: the engines of the two cars, three loops each, made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture files, `public/midnight.jpg` and `public/country.jpg`, were taken in the game itself.
+Everything you see and hear is made in code: no models or textures are loaded, and only some sounds: the engines of the two cars, tyres, crashes and gear changes, made with ElevenLabs ([docs/sounds.md](docs/sounds.md)). The only picture files, `public/midnight.jpg` and `public/country.jpg`, were taken in the game itself.
 
 ```bash
 npm install

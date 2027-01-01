@@ -108,6 +108,8 @@ export interface Nature {
   /** How hard the tyres hold sideways, m/s2. Less of it slides sooner. */ grip: number;
   /** How much the body squats, dips, leans and floats: 1 is a sofa, 0.3 a sports car. */ soft: number;
   /** Turns of the engine a minute at rest and flat out, and how loud it is (1 is the Cadillac). */ idle: number; full: number; loud: number;
+  /** How fast each gear goes before the engine has given all, m/s. */ gears: readonly number[];
+  /** A change of gear: how long it takes (s), how much of the pull is gone meanwhile, and how hard it goes in: 0 is an automatic in oil, 1 a lever that is slammed. */ shift: { time: number; cut: number; hard: number };
   /** Recordings of its engine, by name, see `TAPES` in `drive/sound.ts`. Without one, or until it is loaded, the engine is made up. */ tape?: string;
 }
 
@@ -136,6 +138,8 @@ export interface CarState {
   throttle: number; brake: number; reverse: boolean;
   /** 0..1 idle to full. */
   rpm: number; gear: number;
+  /** 0..1, how much of the pull is gone because the gear is being changed. */
+  cut?: number;
   // `Drive` always fills in what follows; a state written by hand (labs, tests) may leave it out and then nothing slides.
   /** Sideways speed of the back axle, m/s, + is left. More than about 1 is a slide. */
   slide?: number;

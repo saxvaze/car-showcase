@@ -26,7 +26,7 @@ Two examples, both with a file for each area. `cobra-427/` is the shorter one: a
 | `hide` | Colour of the seats, linear. |
 | `art()` | A square canvas for plates, dials and crest. Unused areas stay black. |
 | `rear` | Optional: how much wider the back wheels are than the front ones, as a factor. |
-| `nature` | Optional, only what differs from the Cadillac: `pull`, `brake`, `loud` as factors, `top` speed in m/s, `grip` of the tyres in m/s² (less slides sooner; `pull` x 5.9 above 0.78 x `grip` chirps when it starts), `soft` (1 a sofa, 0.3 a sports car), `idle` and `full` in turns a minute, `tape` if it has a recorded engine ([sounds.md](sounds.md)). |
+| `nature` | Optional, only what differs from the Cadillac: `pull`, `brake`, `loud` as factors, `top` speed in m/s, `grip` of the tyres in m/s² (less slides sooner; `pull` x 5.9 above 0.78 x `grip` chirps when it starts), `soft` (1 a sofa, 0.3 a sports car), `idle` and `full` in turns a minute, `gears` (how fast each one goes at full turns, m/s; the last not below `top`) and `shift` (`time` in s, `cut` how much of the pull goes, `hard` 0 an automatic, 1 a lever; above 0.5 the dashboard shows the gate), `tape` if it has a recorded engine ([sounds.md](sounds.md)). |
 | `views` | Optional: another name for the garage view "Fins" (`labels.fins`), and other camera figures for single views (`shots`, see `motion/garage.ts`). The usual ones are aimed at a low car: for anything over about 1.5 m set `shots.cabin` and `shots.fins`. |
 
 ## Car space and parts

@@ -50,7 +50,7 @@ describe('the Cadillac on an open road', () => {
     const a = fresh(), b = new Drive(COBRA.size, COBRA.nature); b.reset(START.x, START.z, 0); let spun = 0, calm = 0; run(a, 3, go, () => { calm = Math.max(calm, a.state.slip!); }); run(b, 3, go, () => { spun = Math.max(spun, b.state.slip!); });
     expect(b.state.speed).toBeGreaterThan(a.state.speed * 1.2); expect(spun).toBeGreaterThan(0.25); expect(calm).toBeLessThan(0.05); expect(b.state.slip!).toBeLessThan(0.1);
   });
-  it('changes up twice, softly', () => { const d = fresh(), gears = new Set<number>(); let last = 0, jerk = 0; run(d, 12, go, () => { gears.add(d.state.gear); jerk = Math.max(jerk, Math.abs(d.state.speed - last)); last = d.state.speed; }); expect([...gears]).toEqual([1, 2, 3]); expect(jerk).toBeLessThan(6.5 / 60); });
+  it('changes up through its four gears, softly', () => { const d = fresh(), gears = new Set<number>(); let last = 0, jerk = 0; run(d, 12, go, () => { gears.add(d.state.gear); jerk = Math.max(jerk, Math.abs(d.state.speed - last)); last = d.state.speed; }); expect([...gears]).toEqual([1, 2, 3, 4]); expect(jerk).toBeLessThan(6.5 / 60); });
   it('stops from 50 km/h in 12 to 17 metres', () => {
     const d = rolling(50 / KMH), from = d.state.position.z; while (d.state.speed > 0.02) d.step(1 / 60, halt, [], []);
     expect(from - d.state.position.z).toBeGreaterThan(12); expect(from - d.state.position.z).toBeLessThan(17);

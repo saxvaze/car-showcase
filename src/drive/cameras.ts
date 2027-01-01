@@ -47,7 +47,7 @@ export class PlayerCamera {
     // After a look around it goes home by itself; sooner when driving on, late when parked for the view.
     this.idle += dt; if (this.idle > (moving > 1 ? 2.6 : 12)) { const w = smooth(0, 1.6, this.idle - (moving > 1 ? 2.6 : 12)), full = Math.round(o.yaw / (Math.PI * 2)) * Math.PI * 2; o.yaw = full + damp(o.yaw - full, 0, 1.1 / Math.max(w, 0.02), dt); o.pitch = damp(o.pitch, 0, 1.1 / Math.max(w, 0.02), dt); }
     // Pulling away leaves the camera behind, braking brings it closer.
-    this.follow(s, dt); this.lead = damp(this.lead, s.speed, 0.42, dt); const late = Math.tanh((s.speed - this.lead) * 0.22); this.pull = damp(this.pull, late * (late > 0 ? 1 : 0.5), 0.06, dt); this.ground = damp(this.ground, s.position.y, 0.08, dt); if (this.bed.open) this.slope = damp(this.slope, Math.tan(s.lie?.pitch ?? 0), 0.35, dt);
+    this.follow(s, dt); this.lead = damp(this.lead, s.speed, 0.42, dt); const give = (s.cut ?? 0) * s.throttle * (0.12 + 0.2 * (s.nature?.shift.hard ?? 0)), late = Math.tanh((s.speed - this.lead) * 0.22) - give; this.pull = damp(this.pull, late * (late > 0 ? 1 : 0.5), 0.06, dt); this.ground = damp(this.ground, s.position.y, 0.08, dt); if (this.bed.open) this.slope = damp(this.slope, Math.tan(s.lie?.pitch ?? 0), 0.35, dt);
     const fast = smooth(1, FAST, moving); let fov: number;
     if (this.mode === 'bonnet') fov = this.inside(s, camera) + fast * 5; else { fov = this.mode === 'chase' ? 41 + fast * 13 : 42 + fast * 7; this.outside(s, dt, camera, f, cut); }
     this.shake(s, dt, camera); if (this.mode !== 'bonnet') camera.position.y = Math.max(this.floor(camera.position) + 0.3, camera.position.y);

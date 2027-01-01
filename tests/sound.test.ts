@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DESIGNS } from '../src/car';
 import type { Bang, CarState } from '../src/core/types';
 import { blow, Blows, rasp, rub, rush, TAPES, type Rubber } from '../src/drive/sound';
+import { ground, LOOPS, strike, TAKES, tread } from '../src/drive/takes';
 
 describe('recorded engines', () => {
   const files = Object.keys(import.meta.glob('../public/sound/*.mp3')), tapes = DESIGNS.flatMap((d) => d.nature?.tape ?? []);
@@ -50,4 +51,16 @@ describe('blows', () => {
     const b = new Blows(), s = state(0, 0); b.next(s, 0); let n = 0; for (let i = 1; i <= 120; i++) if (b.next(hit(s, 1), 10 + i / 60)) n++; expect(n).toBeGreaterThanOrEqual(3); expect(n).toBeLessThanOrEqual(5);
     expect(b.next(hit(s, 1), 20)).not.toBeNull(); expect(b.next(hit(s, 9), 20.1)).not.toBeNull(); expect(b.next(hit(s, 0.2), 30)).toBeNull();
   });
+});
+
+describe('recorded tyres and blows', () => {
+  const files = Object.keys(import.meta.glob('../public/sound/*.mp3')), r = (slip: number, slide: number, v: number, over: number) => rub({ scrub: 0, howl: 0, spray: 0, fast: 0 }, slip, slide, v, over);
+  const top = (x: Partial<Record<string, number>>) => Object.entries(x).reduce((a, b) => (b[1]! > a[1]! ? b : a))[0];
+  it('every one has its files', () => { for (const n of Object.keys(LOOPS)) expect(files).toContain(`../public/sound/${n}.mp3`); for (const n of TAKES) for (const i of [1, 2]) expect(files).toContain(`../public/sound/${n}-${i}.mp3`); });
+  it('the harder the blow, the worse it sounds', () => { expect(top(strike('car', 1))).toBe('bump'); expect(top(strike('car', 4))).toBe('crunch'); expect(top(strike('wall', 14))).toBe('smash'); expect(top(strike('post', 6))).toBe('post'); expect(top(strike('kerb', 3))).toBe('kerb'); expect(top(strike('wood', 6))).toBe('wood'); expect(top(strike('earth', 2))).toBe('bush'); });
+  it('a wet street hisses, a dry road screeches, a meadow rustles', () => {
+    const on = (wet: number, loose: number) => top(ground(tread(), r(0.9, 5, 12, 0), 12, 0.7, wet, loose, 0, 1).loud); expect(on(1, 0)).toBe('tyre-wet'); expect(on(0, 0)).toBe('tyre-dry'); expect(on(0, 1)).toBe('meadow');
+    expect(top(ground(tread(), r(1, 0, 14, -14), 14, 0.8, 0, 0, 0, 1).loud)).toBe('tyre-locked'); expect(top(ground(tread(), r(1, 0, 1, 13), 1, 0.1, 0, 0, 0, 1).loud)).toBe('tyre-spin');
+  });
+  it('tyres that hold are silent, and nothing leaves 0..1', () => { expect(Object.values(ground(tread(), r(0, 0, 20, 0), 20, 1, 1, 0, 0, 1).loud).every((v) => v === 0)).toBe(true); for (const l of [0, 0.5, 1]) for (const v of Object.values(ground(tread(), r(1, 40, 40, 80), 40, 1.5, 0.5, l, 1, 3).loud)) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); } });
 });

@@ -35,6 +35,13 @@ export function gearLetter(gear: string | number): (typeof GEARS)[number] {
   const g = gear.toUpperCase().slice(0, 1); return (GEARS as readonly string[]).includes(g) ? (g as (typeof GEARS)[number]) : Number(g) > 0 ? 'D' : 'N';
 }
 
+/** What stands on the gear display: the quadrant of an automatic, or the gate of a car with `stick` gears to change by hand. */
+export const gearRow = (stick = 0): string[] => (stick ? ['R', 'N', ...Array.from({ length: stick }, (_, i) => String(i + 1))] : [...GEARS]);
+/** Which of them is lit. An automatic says D and, beside it, the gear it has chosen (`step`). */
+export function gearShown(gear: string | number, stick = 0): { lit: string; step: string } {
+  const letter = gearLetter(gear), n = typeof gear === 'number' && gear > 0 ? String(gear) : ''; return stick && n ? { lit: n, step: '' } : { lit: letter, step: letter === 'D' ? n : '' };
+}
+
 /** Decides when the dashboard has nothing new to say. Driving steadily is not news. */
 export class Quiet {
   private left: number; private kmh = 0; private last = '';
