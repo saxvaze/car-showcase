@@ -4,8 +4,8 @@ import type { CarModel, CarState, Frame } from '../core/types';
 import { type Bed, STREET } from './bed';
 import { pointBox } from './shape';
 
-export type CameraMode = 'chase' | 'low' | 'bonnet';
-const MODES: CameraMode[] = ['chase', 'low', 'bonnet'];
+export type CameraMode = 'chase' | 'low' | 'bonnet' | 'cabin';
+const MODES: CameraMode[] = ['chase', 'low', 'bonnet', 'cabin'];
 /** How far behind, how high, and where it looks: metres from the middle of the car. */
 const CHASE = { back: 6.5, high: 1.75, aim: 1.02, ahead: 2.4 }, LOW = { side: -1.85, back: 5.6, high: 0.62, across: 1.45 };
 
@@ -19,7 +19,10 @@ const SWING = { most: 2.2, spin: 0.5 };
 /** A blow moves the camera by at most this many metres and radians, and is over after this many seconds. */
 const SHAKE = { push: 0.05, lift: 0.03, tilt: 0.012, long: 0.4 };
 
-/** The three views while driving. Heavy like a camera car: it follows a moment late and swings a little wide. */
+/** From the driver's eyes: how far down he looks (the dials belong in the picture), how wide, and how far into a bend for each radian of the front wheels. */
+const CABIN = { down: 0.13, fov: 58, bend: 0.3 };
+
+/** The four views while driving. Heavy like a camera car: it follows a moment late and swings a little wide. */
 export class PlayerCamera {
   constructor(private bed: Bed = STREET) {}
   mode: CameraMode = 'chase';
@@ -34,10 +37,14 @@ export class PlayerCamera {
   private blow = 0; private hard = 0; private ago = 9; private nx = 0; private nz = 0; private buzz = 0; private time = 0;
   private at = new THREE.Vector3(); private to = new THREE.Vector3(); private up = new THREE.Vector3(); private turned = new THREE.Quaternion(); private euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+  /** On the car itself rather than behind it. */
+  private get aboard() { return this.mode === 'bonnet' || this.mode === 'cabin'; }
+  private gaze = 0; private lean = new THREE.Quaternion();
+
   next() { this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]; this.orbit.yaw = this.orbit.pitch = 0; this.idle = 99; this.cut = true; }
   /** The mouse, in pixels. */
-  drag(dx: number, dy: number) { const o = this.orbit, k = this.mode === 'bonnet' ? 0.0022 : 0.0045; o.yaw -= dx * k; o.pitch += dy * k * 0.75; if (this.mode === 'bonnet') { o.yaw = clamp(o.yaw, -2.5, 2.5); o.pitch = clamp(o.pitch, -0.5, 0.45); } this.idle = 0; }
-  zoom(d: number) { if (this.mode === 'bonnet') this.lens = clamp(this.lens * Math.exp(d * 0.0006), 0.72, 1.25); else this.near = clamp(this.near * Math.exp(d * 0.0008), 0.72, 1.75); }
+  drag(dx: number, dy: number) { const o = this.orbit, k = this.aboard ? 0.0022 : 0.0045; o.yaw -= dx * k; o.pitch += dy * k * 0.75; if (this.aboard) { const most = this.mode === 'cabin' ? 1.9 : 2.5; o.yaw = clamp(o.yaw, -most, most); o.pitch = clamp(o.pitch, -0.5, 0.45); } this.idle = 0; }
+  zoom(d: number) { if (this.aboard) this.lens = clamp(this.lens * Math.exp(d * 0.0006), 0.72, 1.25); else this.near = clamp(this.near * Math.exp(d * 0.0008), 0.72, 1.75); }
 
   update(dt: number, s: CarState, camera: THREE.PerspectiveCamera, f: Frame) {
     const dx = s.position.x - this.last.x, dz = s.position.z - this.last.z; if (!(this.last.distanceTo(s.position) < 6)) this.cut = true; this.last.copy(s.position);
@@ -49,8 +56,8 @@ export class PlayerCamera {
     // Pulling away leaves the camera behind, braking brings it closer.
     this.follow(s, dt); this.lead = damp(this.lead, s.speed, 0.42, dt); const give = (s.cut ?? 0) * s.throttle * (0.12 + 0.2 * (s.nature?.shift.hard ?? 0)), late = Math.tanh((s.speed - this.lead) * 0.22) - give; this.pull = damp(this.pull, late * (late > 0 ? 1 : 0.5), 0.06, dt); this.ground = damp(this.ground, s.position.y, 0.08, dt); if (this.bed.open) this.slope = damp(this.slope, Math.tan(s.lie?.pitch ?? 0), 0.35, dt);
     const fast = smooth(1, FAST, moving); let fov: number;
-    if (this.mode === 'bonnet') fov = this.inside(s, camera) + fast * 5; else { fov = this.mode === 'chase' ? 41 + fast * 13 : 42 + fast * 7; this.outside(s, dt, camera, f, cut); }
-    this.shake(s, dt, camera); if (this.mode !== 'bonnet') camera.position.y = Math.max(this.floor(camera.position) + 0.3, camera.position.y);
+    if (this.mode === 'cabin') fov = this.cabin(s, dt, camera, cut) + fast * 4; else if (this.mode === 'bonnet') fov = this.inside(s, camera) + fast * 5; else { fov = this.mode === 'chase' ? 41 + fast * 13 : 42 + fast * 7; this.outside(s, dt, camera, f, cut); }
+    this.shake(s, dt, camera); if (!this.aboard) camera.position.y = Math.max(this.floor(camera.position) + 0.3, camera.position.y);
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = cut ? fov : damp(camera.fov, fov, 0.25, dt); camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
   }
 
@@ -97,6 +104,14 @@ export class PlayerCamera {
     camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.euler.set(s.pitch * 0.55 + this.nod(s) - 0.05 - o.pitch, s.yaw + s.steer * 0.22 + o.yaw, -roll * 0.6)); return 50 * this.lens;
   }
 
+  /** The driver's own eyes. The cabin round them is in the picture, so they have to sit in the car exactly; only the head keeps itself a little more level than the body. */
+  private cabin(s: CarState, dt: number, camera: THREE.PerspectiveCamera, cut: boolean): number {
+    const o = this.orbit, a = this.anchors?.eye, { at, lean } = this, climb = s.lie?.pitch ?? 0, tip = s.lie?.roll ?? 0; if (a) at.copy(a); else at.set(-0.4, 1.18, 0.3);
+    at.applyQuaternion(lean.setFromEuler(this.euler.set(s.pitch, 0, -s.roll))); at.x -= Math.sin(s.roll) * 0.18; at.y += s.heave; camera.position.copy(at.applyQuaternion(this.turned.setFromEuler(this.euler.set(climb, s.yaw, -tip)))).add(s.position);
+    const bend = s.steer * CABIN.bend * (s.reverse ? 0 : 1); this.gaze = cut ? bend : damp(this.gaze, bend, 0.22, dt);
+    camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.euler.set(s.pitch * 0.55 + climb * 0.9 - CABIN.down - o.pitch, s.yaw + this.gaze + o.yaw, -(s.roll * 0.6 + tip * 0.8))); return CABIN.fov * this.lens;
+  }
+
   /** What is left of the last blow, 0..1. */
   private get left() { return Math.max(0, 1 - this.ago / SHAKE.long) ** 2 * this.hard; }
   /** A blow goes through the camera once and dies. Great speed and spinning wheels leave a tremble one feels more than sees. */
@@ -104,7 +119,7 @@ export class PlayerCamera {
     this.time = (this.time + dt) % 1000; this.ago += dt; const b = s.bang;
     if (b && b.n !== this.blow) { this.blow = b.n; if (b.force > 0.8) { this.hard = Math.max(this.left, Math.min(1, b.force / 9) ** 0.8); this.ago = 0; this.nx = b.nx; this.nz = b.nz; } }
     this.buzz = damp(this.buzz, Math.min(1, smooth(100 / 3.6, 140 / 3.6, Math.abs(s.speed)) * 0.7 + (s.slip ?? 0) * s.throttle * 0.8), 0.15, dt);
-    const a = this.left, w = this.ago * Math.PI * 2, t = this.time, q = this.buzz * (this.mode === 'bonnet' ? 0.6 : 1), push = -a * SHAKE.push * Math.sin(w * 6.5); if (a < 1e-4 && q < 1e-3) return;
+    const a = this.left, w = this.ago * Math.PI * 2, t = this.time, q = this.buzz * (this.aboard ? 0.6 : 1), push = -a * SHAKE.push * Math.sin(w * 6.5); if (a < 1e-4 && q < 1e-3) return;
     camera.position.x += this.nx * push + Math.sin(t * 57) * 0.003 * q; camera.position.z += this.nz * push; camera.position.y += a * SHAKE.lift * Math.sin(w * 9) + Math.sin(t * 71 + 1) * 0.003 * q;
     camera.rotateX(a * SHAKE.tilt * Math.sin(w * 6.5) + Math.sin(t * 83 + 2) * 0.0008 * q); camera.rotateZ(a * SHAKE.tilt * Math.sin(w * 8) + Math.sin(t * 49) * 0.0008 * q);
   }

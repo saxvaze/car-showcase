@@ -102,6 +102,14 @@ export class App {
 
   /** Puts the car into the nearest free lane, standing, with the camera behind it. */
   private toRoad() { const d = this.drive!, p = d.state.position, to = this.roads.lane(p.x, p.z, d.state.yaw, this.city!.world.frame.vehicles), { mode, anchors } = this.cam; d.reset(to.x, to.z, to.yaw); this.cam = new PlayerCamera(d.bed); this.cam.mode = mode; this.cam.anchors = anchors; this.stuck.s = 0; }
+  /** The car one looks out of, while one does: his own head is left out, the inside mirror is live, and what is close to the eye is drawn. */
+  private seat: { place: Place; car: CarModel; near: number } | null = null;
+  private sit() {
+    const place = this.city!, { car } = place, on = this.cam.mode === 'cabin' && !this.film && this.mode !== 'photo', was = this.seat; if (on ? was?.car === car && was.place === place : !was) return;
+    const near = (p: Place, metres: number) => { p.world.camera.near = metres; p.world.camera.updateProjectionMatrix(); };
+    if (was) { was.car.inside?.(false); was.place.world.rear?.watch(null); near(was.place, was.near); this.seat = null; }
+    if (on) { this.seat = { place, car, near: place.world.camera.near }; car.inside?.(true); place.world.rear?.watch(car.mirror ?? null); near(place, Math.min(0.12, place.world.camera.near)); }
+  }
   private stuck = { x: 0, z: 0, s: 0, told: false };
   /** Somebody who pushes the pedals for a while and gets nowhere is told about the way out, once per drive. */
   private help(dt: number, c: Controls) {
@@ -146,6 +154,7 @@ export class App {
 
   private ride(dt: number) {
     const { world, car, lights } = this.city!, d = this.drive!, s = d.state, f = world.frame, live = this.mode === 'drive', turn = this.film && this.pilot ? this.pilot.indicators() : { left: false, right: false };
+    this.sit();
     if (live) {
       const byHand = this.input.controls(), c: Controls = this.film && this.pilot ? this.pilot.controls(s, f) : byHand; d.step(Math.min(dt, 0.05), c, f.vehicles, f.walkers); this.help(dt, c); f.car = s; f.focus.copy(s.position);
       const blink = f.t % 0.8 < 0.45, on: CarLights = { head: this.lamps, brake: s.brake > 0.05, reverse: s.reverse, left: turn.left && blink, right: turn.right && blink };

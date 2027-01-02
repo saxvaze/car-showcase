@@ -18,6 +18,8 @@ export interface Frame {
   vehicles: Obstacle[];
   /** Everybody on foot who is on or near the road. The people fill it every frame. */
   walkers: Obstacle[];
+  /** What the inside mirror shows while somebody looks out of the cabin: whoever leaves out what is behind the camera must not leave out this. */
+  rear?: THREE.Frustum | null;
 }
 
 /** What a part gets to build itself with. */
@@ -29,6 +31,8 @@ export interface Kit {
   mirror: { at(rough: any, normal: any): any };
   /** The live surroundings of the player's car, for `material.envNode`. It is taken from there; `env(true)` is for others near it. */
   probe: { env(other?: boolean): any; /** Shine taken off paint at flat angles, for the shader. */ filter?: any };
+  /** The silvered face of the car's inside mirror, see `src/core/rear.ts`. */
+  rear: { face(env: any): THREE.Material };
 }
 
 /** A plain box that stands in for something when bounced light is baked. Centre and full size. */
@@ -56,8 +60,10 @@ export interface Part {
  *   `mesh.layers.enable(LAYER.PROBE)` on big or shining things only, a handful of draw calls per part.
  * - CAST: what lamps see when they draw a shadow. `World.clear` puts everything with `castShadow` on it; something
  *   with many triangles should cast through a stand-in instead, see `cast.ts`.
+ * - REAR: also seen in the car's inside mirror, which otherwise shows only what is on ALL. For wet ground, which reads the mirror of the street and so cannot be on ALL.
+ * - BACK: nothing is on it. The camera that draws what the wet ground in the inside mirror reflects has it, so that the traffic knows it from others.
  */
-export const LAYER = { ALL: 0, FINE: 1, PROBE: 3, CAST: 4 } as const;
+export const LAYER = { ALL: 0, FINE: 1, PROBE: 3, CAST: 4, REAR: 5, BACK: 6 } as const;
 
 /** A real lamp. Hundreds are fine: they are clustered, so a pixel pays only for those that reach it. */
 export interface LampSpec {
@@ -180,6 +186,13 @@ export interface CarModel {
   setPaint(id: string): void;
   /** Points in the car's own space. `eye` is the driver's, `bonnet` a good place for a camera. */
   anchors: { headlamps: THREE.Vector3[]; taillamps: THREE.Vector3[]; exhausts: THREE.Vector3[]; eye: THREE.Vector3; bonnet: THREE.Vector3 };
+  /** Puts a driver behind the wheel. The maps ask for it; in the showroom the car stands empty, so that one can look at it. */
+  board?(): Promise<void>;
+  /** The picture is now taken from the driver's own eyes, or no longer. */
+  inside?(on: boolean): void;
+  /** The glass of the inside mirror, for `World.rear`. */
+  mirror?: THREE.Mesh;
+  /** Once a frame, after `pose`. */
   update?(f: Frame): void;
 }
 

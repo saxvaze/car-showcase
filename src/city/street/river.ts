@@ -34,7 +34,7 @@ function water(kit: Kit, maps: GroundMaps): THREE.Mesh {
   // The sky lies dark on it.
   m.emissiveNode = Fn(() => { const seen = kit.mirror.at(mix(float(0.46), float(0.36), calm), n).toVar(); return seen.mul(mix(float(0.7), float(4.5), smoothstep(0.01, 0.09, seen.dot(vec3(0.3, 0.5, 0.2)))).mul(smoothstep(0.3, 0.75, a.x.mul(0.5).add(b.x.mul(0.5))).mul(1.3).add(0.35)))
     .add(vec3(0.002, 0.0035, 0.005)).add(streaks); })(); m.fog = false;
-  const x1 = 1400, g = new THREE.PlaneGeometry(x1 - WATER_X, 1700, 1, 1).rotateX(-Math.PI / 2); g.translate((x1 + WATER_X) / 2, WATER_Y, 0); const mesh = new THREE.Mesh(g, m); mesh.name = 'water'; mesh.layers.set(LAYER.FINE); mesh.receiveShadow = false; mesh.renderOrder = 3; return mesh;
+  const x1 = 1400, g = new THREE.PlaneGeometry(x1 - WATER_X, 1700, 1, 1).rotateX(-Math.PI / 2); g.translate((x1 + WATER_X) / 2, WATER_Y, 0); const mesh = new THREE.Mesh(g, m); mesh.name = 'water'; mesh.layers.set(LAYER.FINE); mesh.layers.enable(LAYER.REAR); mesh.receiveShadow = false; mesh.renderOrder = 3; return mesh;
 }
 
 /** Hull from cross-sections: [along, half width at the deck, half width at the water, height of the deck]. */

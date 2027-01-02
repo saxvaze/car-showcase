@@ -18,7 +18,10 @@ export interface Stuff { color: string; rough: number; weave?: Weave; fine?: num
 
 // ---- fabrics ----
 
-function weaves(renderer: THREE.WebGPURenderer): THREE.Texture {
+/** Everybody's cloth comes from the same bolts. */
+const bolts = new WeakMap<THREE.WebGPURenderer, THREE.Texture>();
+const weaves = (renderer: THREE.WebGPURenderer) => { let t = bolts.get(renderer); if (!t) bolts.set(renderer, (t = weave(renderer))); return t; };
+function weave(renderer: THREE.WebGPURenderer): THREE.Texture {
   const TAU = Math.PI * 2, size = 512, count = 12, rt = new THREE.RenderTarget(size, size, { depth: count, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   rt.texture.wrapS = rt.texture.wrapT = THREE.RepeatWrapping; rt.texture.anisotropy = 8;
   const ridge = (n: N, k = 1) => abs(n).mul(k).oneMinus();
@@ -86,8 +89,8 @@ export interface Dressing {
 }
 export const STRIDE = BONES * 12;
 
-/** One material for everybody. Who wears what comes out of small tables, one row for each person. */
-export function dressing(renderer: THREE.WebGPURenderer, faces: THREE.Texture, rows: number): Dressing {
+/** One material for everybody. Who wears what comes out of small tables, one row for each person. `columns` is how many faces the picture of them holds. */
+export function dressing(renderer: THREE.WebGPURenderer, faces: THREE.Texture, rows: number, columns = 4): Dressing {
   const bones = new Float32Array(BONES * 3 * 4 * rows * 2), boneTex = new THREE.DataTexture(bones, BONES * 3, rows * 2, THREE.RGBAFormat, THREE.FloatType); boneTex.needsUpdate = true;
   const stuff = new Float32Array(SLOTS * 3 * 4 * rows), stuffTex = new THREE.DataTexture(stuff, SLOTS * 3, rows, THREE.RGBAFormat, THREE.FloatType); stuffTex.needsUpdate = true;
   const cloth = weaves(renderer), m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), boneAt: N = texture(boneTex), stuffAt: N = texture(stuffTex);
@@ -109,7 +112,7 @@ export function dressing(renderer: THREE.WebGPURenderer, faces: THREE.Texture, r
   const is = (s: Slot) => abs(vSlot.sub(SLOT[s])).lessThan(0.5), pick = (s: Slot, ...more: Slot[]) => more.reduce((q: N, x) => q.or(is(x)), is(s)).select(float(1), float(0));
   const at = uv(), weave = texture(cloth, at.mul(Bv.y)).depth(int(Bv.x.add(0.5))), crease = texture(cloth, at.mul(C.y)).depth(int(C.z.add(0.5)));
   // The painted face: 22 x 28 cm of it lie in one of four columns.
-  const kind = stuffAt.load(ivec2(int(5), int(varying(float(who), 'pplWho').add(0.5)))).w, onFace = at.x.abs().lessThan(0.11), faceAt = vec2(at.x.div(0.22).add(0.5).clamp(0.004, 0.996).add(kind).div(4), at.y.div(0.28).add(0.5).clamp(0.004, 0.996)), face = texture(faces, faceAt);
+  const kind = stuffAt.load(ivec2(int(5), int(varying(float(who), 'pplWho').add(0.5)))).w, onFace = at.x.abs().lessThan(0.11), faceAt = vec2(at.x.div(0.22).add(0.5).clamp(0.004, 0.996).add(kind).div(columns), at.y.div(0.28).add(0.5).clamp(0.004, 0.996)), face = texture(faces, faceAt);
 
   m.normalNode = Fn(() => {
     const skin = pick('skin'), hair = pick('hair', 'scalp', 'beard', 'lash'); isSkin.assign(skin); isHair.assign(hair.mul(pick('lash').oneMinus()));

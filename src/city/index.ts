@@ -21,7 +21,7 @@ export async function createCity(engine: Engine, entry: CarEntry, paint: string,
   await step(0.34, 'Hanging the signs'); world.add(await createSigns(kit));
   await step(0.42, 'Filling the kerbs'); const fleet = createFleet(kit), traffic = createTraffic(kit, fleet); world.add(traffic);
   await step(0.5, 'Waking the neighbours'); const people = await createPeople(kit); world.add(people);
-  await step(0.58, 'Bringing the car round'); const car = await entry.build(kit); car.setPaint(paint); world.scene.add(car.root); world.probe.hide(car.root); world.probe.gain.value = 2.8;
+  await step(0.58, 'Bringing the car round'); const car = await entry.build(kit); await car.board?.(); car.setPaint(paint); world.scene.add(car.root); world.probe.hide(car.root); world.probe.gain.value = 2.8;
   // The lamps added last are the red ones of the car: they colour the smoke behind it.
   const trail = createTrail(kit), before = world.lamps.all.length, lights = new Headlamps(world.scene, world.lamps, car, QUALITY[engine.quality].shadowSize); trail.tails = world.lamps.all.slice(before); world.add(trail);
   await step(0.64, 'Letting the light bounce'); world.scene.updateMatrixWorld(true);
@@ -32,7 +32,7 @@ export async function createCity(engine: Engine, entry: CarEntry, paint: string,
   const built = new Map([[entry.id, car]]), city: City = {
     world, car, entry, lights, people, train, took, tidy: traffic.tidy,
     async setCar(next, colour) {
-      const model = built.get(next.id) ?? await next.build(kit); built.set(next.id, model); model.setPaint(colour); if (model === city.car) return;
+      const model = built.get(next.id) ?? await next.build(kit); built.set(next.id, model); await model.board?.(); model.setPaint(colour); if (model === city.car) return;
       world.scene.remove(city.car.root); world.scene.add(model.root); world.probe.hide(model.root); world.clear(); lights.fit(model); city.car = model; city.entry = next;
       world.settle(); await engine.renderer.compileAsync(world.scene, world.camera);
     },

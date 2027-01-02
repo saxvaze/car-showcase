@@ -11,8 +11,8 @@ Two examples, both with a file for each area. `cobra-427/` is the shorter one: a
 3. **Add it** to `DESIGNS` in `src/car/index.ts`. For a new tab add a line to `CATEGORIES` as well.
 4. **Shape it**, in this order: outline from the side, sections, glass house, openings and gaps, front, rear, wheels, trim, cabin. Look after every step:
    `node tools/shot.mjs '/?lab=car&car=<id>' shots/car steps.mjs`, with steps like `['three', "look([-3.4,1.25,-4.6],[0,0.55,0],34)", { wait: 900 }]`. Take the same pictures with `&back=1`: nothing on the outside may be pink.
-5. **`npx vitest run tests/cars.test.ts`** checks every car in `DESIGNS`: sound geometry, no panel that faces inwards when seen from front, rear, side or top, real size, symmetry, budget, lamps, places for driver and camera. No test needs to be written. It cannot tell whether the car is beautiful, nor see a door card poking through or a gap one can look into.
-6. **See it in the game**: `CAR=<id> node tools/shot.mjs '/' shots/<id> tools/car.mjs` plays the real thing and takes all pictures: five garage views, three cameras, film, photo. Then one bright and one dark street:
+5. **`npx vitest run tests/cars.test.ts`** checks every car in `DESIGNS`: sound geometry, no panel that faces inwards when seen from front, rear, side or top, real size, symmetry, budget, lamps, places for driver and camera. `npx vitest run tests/driver.test.ts` puts the driver into each of them: his eyes have to come out at `anchors.eye`, his hands at the rim and his feet above the floor. No test needs to be written. It cannot tell whether the car is beautiful, nor see a door card poking through or a gap one can look into.
+6. **See it in the game**: `CAR=<id> node tools/shot.mjs '/' shots/<id> tools/car.mjs` plays the real thing and takes all pictures: five garage views, four cameras, film, photo. Then one bright and one dark street:
    `node tools/shot.mjs '/?lab=city&car=<id>&at=6,-60,0' shots/<id> steps.mjs` (`at` is x, z, yaw; places are in `city/plan.ts`).
 
 ## The design (`Design` in `assemble.ts`)
@@ -24,6 +24,10 @@ Two examples, both with a file for each area. `cobra-427/` is the shorter one: a
 | `anchors` | Points in car space. `headlamps` and `taillamps` (both sides) are where light comes from, `exhausts` where the pipes end, `eye` is the driver's, `bonnet` is where the bonnet camera is bolted on: about 0.17 above the metal. |
 | `paints` | `RECIPES` from `materials.ts`, or a list of your own. The first is shown first. For two-tone paint give the recipe a `second` colour, a plain enamel. |
 | `hide` | Colour of the seats, linear. |
+| `helm` | The steering wheel: middle and axis (towards the driver), radius and thickness of the rim, and how many times as far as the front wheels it turns (5 to 6; more and his hands cannot follow). Its geometry is the part `helm`, built where it stands in the car. |
+| `gauges` | Dials with live hands: pivot, which way the dial faces, radius, `of` (`mph` or `rpm`), what it says at both ends and where the hand stands there (`sweep`, radians from the top; on a ribbon, `strip`, metres). Leave the hand out of the picture in `art()`, and let the numbers of picture and `sweep` agree. |
+| `mirror` | The inside mirror: middle, width and height of its glass. It turns itself so that the driver sees the road behind. Give it a frame with `housing` from `dash.ts`. |
+| `seat` | Where the driver's hip is, how far he leans back, where his feet rest and press, and how steep his soles are. |
 | `art()` | A square canvas for plates, dials and crest. Unused areas stay black. |
 | `rear` | Optional: how much wider the back wheels are than the front ones, as a factor. |
 | `nature` | Optional, only what differs from the Cadillac: `pull`, `brake`, `loud` as factors, `top` speed in m/s, `grip` of the tyres in m/s² (less slides sooner; `pull` x 5.9 above 0.78 x `grip` chirps when it starts), `soft` (1 a sofa, 0.3 a sports car), `idle` and `full` in turns a minute, `gears` (how fast each one goes at full turns, m/s; the last not below `top`) and `shift` (`time` in s, `cut` how much of the pull goes, `hard` 0 an automatic, 1 a lever; above 0.5 the dashboard shows the gate), `tape` if it has a recorded engine ([sounds.md](sounds.md)). |
@@ -37,7 +41,8 @@ x right, y up, z back. The ground is y 0; z 0 lies midway between the axles, so 
 |---|---|---|
 | `paint` | body panels, roof, pillars | signed metres to the nearest panel gap (`outline`; 1 = none), shade 0..1 (1 = open), metres inside the second colour (0 or less = the first) |
 | `chrome` | bright metal | added roughness |
-| `dark` | floor, wells, dashboard, grille holes, rubber | colour r, g, b (linear), roughness |
+| `dark` | floor, wells, dashboard, grille holes, rubber | colour r, g, b (linear), roughness plus a `KIND`: carpet, vinyl and cloth get their grain and pile from the shader |
+| `helm` | the steering wheel | colour r, g, b (linear), roughness plus `KIND.wood` for a wooden rim; below 0 = bright metal of that roughness |
 | `hide` | seats, door cards | brightness, depth of pleats, shade |
 | `glass` | all panes | tint, 0 in the middle to 1 at the rim |
 | `lamps` | every lens | `LAMP` kind; for `park` 1 = also the indicator, 0.5 = not. uv runs -1..1 across the lens |
@@ -47,7 +52,9 @@ x right, y up, z back. The ground is y 0; z 0 lies midway between the axles, so 
 
 `paint`, `chrome` and `lamps` show from one side only, `dark` and `hide` from both. Whatever one can look into (cab, load bed, grille opening) needs an inner skin of its own.
 
-All nine must hold something. `assemble` places the wheels, steers and turns them, and leans the body.
+All ten must hold something. `assemble` places the wheels, steers and turns them, turns the steering wheel, moves the hands of the dials, and leans the body.
+
+The cabin is looked at from half a metre away (`&cabin=1` in the lab): round every edge, and give what the driver sees its seams, knobs and screws.
 
 `lamps` needs at least `head`, `park`, `bullet` (red, also brake and indicator) and `reverse`; `ring` is a red ring round a bullet.
 

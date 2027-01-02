@@ -219,7 +219,7 @@ describe('people always win against the film car', () => {
 describe('the camera', () => {
   it('never enters a house, whatever the mouse does and wherever the car stands', () => {
     const f = { vehicles: [], walkers: [] } as unknown as Frame, eye = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 900), r = rng(8); let inside = 0, low = 9, far = 0;
-    for (const mode of ['chase', 'low', 'bonnet'] as CameraMode[]) for (let k = 0; k < 40; k++) {
+    for (const mode of ['chase', 'low', 'bonnet', 'cabin'] as CameraMode[]) for (let k = 0; k < 40; k++) {
       const a = r.pick(AVENUES).at, s = r.pick(STREETS).at, d = fresh(a + r.range(-9, 9), s + r.range(-30, 30), r.range(-3, 3)), cam = new PlayerCamera(); cam.mode = mode; cam.zoom(900);
       for (let i = 0; i < 180; i++) { cam.drag(r.range(-40, 40), r.range(-18, 18)); d.step(1 / 60, { ...go, throttle: 0.4, steer: Math.sin(i / 40 + k) }, [], []); cam.update(1 / 60, d.state, eye, f); const p = eye.position; if (LOTS.some((l) => Math.abs(p.x - l.x) < l.w / 2 + 0.1 && Math.abs(p.z - l.z) < l.d / 2 + 0.1)) inside++; low = Math.min(low, p.y); far = Math.max(far, p.distanceTo(d.state.position)); }
     }

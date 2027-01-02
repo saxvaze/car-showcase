@@ -16,7 +16,7 @@ You need a browser with WebGPU. Built and tested in Chrome on a Mac; other brows
 | W A S D or arrows | drive |
 | Space | handbrake: locks the back wheels, and in a bend the tail comes round |
 | Space and W | spins the wheels on the spot; with A or D it draws circles |
-| C | next camera: chase, low, bonnet |
+| C | next camera: chase, low, bonnet, cabin (from the driver's eyes, with live dials and a real inside mirror) |
 | K | cinema: the car drives itself and is filmed |
 | P | photo: stops time, drag to look around, scroll to come closer |
 | L, H | lights, horn |

@@ -19,9 +19,10 @@ export class Mirror {
     this.node.target.rotateX(-Math.PI / 2); this.node.target.position.y = y; scene.add(this.node.target);
   }
 
-  /** The mirror camera is a copy of the real one, minus the small dressing. */
-  see(camera: THREE.Camera) { const v = this.node.reflector.getVirtualCamera(camera) as THREE.Camera; v.layers.set(LAYER.ALL); }
+  /** The mirror camera is a copy of the real one, minus the small dressing. `back`: of the one that looks into the car's inside mirror. */
+  see(camera: THREE.Camera, back = false) { const v = this.node.reflector.getVirtualCamera(camera) as THREE.Camera; v.layers.set(LAYER.ALL); if (back) v.layers.enable(LAYER.BACK); }
   tick() { this.frame.value = (this.frame.value + 1) % 64; }
+  get scale(): number { return this.node.reflector.resolutionScale; }
   set scale(v: number) { this.node.reflector.resolutionScale = v; }
 
   /**

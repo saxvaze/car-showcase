@@ -189,7 +189,7 @@ function plates(): THREE.Mesh {
 const KERB_W = 0.165;
 export function createGround(kit: Kit, maps: GroundMaps): THREE.Group {
   const out = new THREE.Group(); out.name = 'ground';
-  const add = (name: string, g: THREE.BufferGeometry, m: THREE.Material, layer: number) => { const mesh = new THREE.Mesh(g, m); mesh.name = name; mesh.receiveShadow = true; mesh.layers.set(layer); out.add(mesh); return mesh; };
+  const add = (name: string, g: THREE.BufferGeometry, m: THREE.Material, layer: number) => { const mesh = new THREE.Mesh(g, m); mesh.name = name; mesh.receiveShadow = true; mesh.layers.set(layer); if (layer === LAYER.FINE) mesh.layers.enable(LAYER.REAR); out.add(mesh); return mesh; };
   // Everything that reads the mirror is drawn for the camera only: while the mirror itself is drawn, its picture cannot be read.
   const flat = new THREE.PlaneGeometry(BOUNDS.x1 - BOUNDS.x0 + 1, BOUNDS.z1 - BOUNDS.z0 + 1).rotateX(-Math.PI / 2); flat.translate((BOUNDS.x0 + BOUNDS.x1) / 2, 0, (BOUNDS.z0 + BOUNDS.z1) / 2);
   add('road', flat, roadMaterial(kit, maps), LAYER.FINE).renderOrder = 3;

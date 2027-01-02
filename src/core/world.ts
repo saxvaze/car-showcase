@@ -5,6 +5,7 @@ import { Engine, QUALITY, View } from './engine';
 import { Lamps } from './lamps';
 import { Mirror } from './mirror';
 import { Probe, stillEnv } from './probe';
+import { Rear } from './rear';
 import { Sky, type SkyLook } from './sky';
 import { LAYER, type Bounce, type Frame, type Kit, type LampSpec, type Look, type Part } from './types';
 
@@ -19,11 +20,13 @@ export class World {
   readonly lamps: Lamps;
   readonly mirror: Mirror;
   readonly probe: Probe;
+  /** The car's inside mirror. Costs nothing until `rear.watch` is given a glass. */
+  readonly rear: Rear;
   readonly sky: Heaven | null;
   readonly parts: Part[] = [];
   /** Every lamp as it was asked for; the light bake reads them. */
   readonly specs: LampSpec[] = [];
-  readonly frame: Frame = { dt: 0, t: 0, eye: new THREE.Vector3(), focus: new THREE.Vector3(), car: null, vehicles: [], walkers: [] };
+  readonly frame: Frame = { dt: 0, t: 0, eye: new THREE.Vector3(), focus: new THREE.Vector3(), car: null, vehicles: [], walkers: [], rear: null };
   /** Where the live reflections are taken from, above `focus`. */
   probeHeight = 0.9;
 
@@ -33,14 +36,14 @@ export class World {
     const q = QUALITY[engine.quality], add = Lamps.prototype.add;
     this.view = new View(engine, this.scene, this.camera, o.look); this.lamps = new Lamps(o.heroes ?? q.shadows, q.shadowSize); this.scene.add(this.lamps.group);
     this.lamps.add = (s: LampSpec) => { this.specs.push(s); return add.call(this.lamps, s); };
-    this.mirror = new Mirror(this.scene, 0, q.mirror); this.probe = new Probe(engine.renderer, this.scene, q.probe, q.probeFaces);
+    this.mirror = new Mirror(this.scene, 0, q.mirror); this.probe = new Probe(engine.renderer, this.scene, q.probe, q.probeFaces); this.rear = new Rear(engine.renderer);
     this.sky = o.sky === null ? null : typeof o.sky === 'function' ? o.sky(engine.renderer, this.scene) : new Sky(engine.renderer, this.scene, o.sky);
   }
 
   /** Works out where everything is. Whoever draws the scene without `render` has to call it first. */
   settle() { this.scene.updateMatrixWorld(); }
 
-  get kit(): Kit { return { renderer: this.engine.renderer, quality: this.engine.quality, lamps: this.lamps, mirror: this.mirror, probe: this.probe }; }
+  get kit(): Kit { return { renderer: this.engine.renderer, quality: this.engine.quality, lamps: this.lamps, mirror: this.mirror, probe: this.probe, rear: this.rear }; }
 
   /** See-through materials write nothing into the pictures of normals and motion, and what casts a shadow is shown to the lamps. Call it after putting something new into the scene. */
   clear() {
@@ -60,6 +63,7 @@ export class World {
   /** Moves everything on. The camera must already be where it should be. */
   update(dt: number, still = false) {
     const f = this.frame; f.dt = still ? 0 : Math.min(dt, 0.05); f.t += f.dt; f.eye.copy(this.camera.position);
+    this.rear.aim(this.camera); f.rear = this.rear.on ? this.rear.seen : null;
     for (const p of this.parts) p.update?.(f);
     this.lamps.update(f); this.sky?.update(f.t, f.eye); this.mirror.scale = this.engine.mirrorScale; this.probe.facesPerFrame = this.engine.probeFaces; this.mirror.tick(); this.mirror.see(this.camera);
   }
@@ -68,6 +72,7 @@ export class World {
   render(dt: number, probe = true) {
     this.settle();
     if (probe) this.probe.update(this.at.copy(this.frame.focus).setY(this.frame.focus.y + this.probeHeight));
+    this.rear.render(this.scene, this.mirror);
     this.view.render(dt);
   }
 
@@ -75,7 +80,7 @@ export class World {
   async prepare() {
     this.clear(); const { renderer } = this.engine; this.camera.layers.enable(LAYER.FINE);
     const seen: THREE.Object3D[] = []; this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; seen.push(o); } });
-    this.update(0); this.settle(); this.probe.update(this.frame.focus, true); await renderer.compileAsync(this.scene, this.camera); this.render(1 / 60); this.render(1 / 60);
+    this.update(0); this.settle(); this.probe.update(this.frame.focus, true); await renderer.compileAsync(this.scene, this.camera); this.rear.warm(this.scene, this.mirror, this.camera); this.render(1 / 60); this.render(1 / 60);
     for (const o of seen) o.frustumCulled = true;
     this.render(1 / 60);
   }

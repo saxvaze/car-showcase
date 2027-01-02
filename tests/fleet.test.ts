@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
-import type { Frame, Kit } from '../src/core/types';
+import { START } from '../src/city/plan';
+import { LAYER, type Frame, type Kit } from '../src/core/types';
 import { createFleet, paintFor } from '../src/traffic/models';
 import { Body } from '../src/traffic/models/body';
 import { FINE, THIN } from '../src/traffic/models/build';
@@ -67,6 +68,16 @@ describe('fleet', () => {
     /** Where the lists say the car at x is, and how far it has come since the picture before. */
     const look = (x: number) => { const out: number[] = []; fleet.object.traverse((o) => { const g = (o as THREE.Mesh).geometry, at = g?.getAttribute('iAt'), was = g?.getAttribute('iWas'); if (at && was) for (let i = 0; i < 4; i++) if (Math.abs(at.getX(i) - x) < 1e-3 && at.getY(i) === 40) { out.push(at.getX(i) - was.getX(i)); break; } }); return out; };
     const n = look(64).length; expect(n).toBeGreaterThan(3); for (const x of [64.25, 64.5]) { fleet.move(1, x, 40, 0); fleet.update!(f); expect(look(x)).toEqual(Array(n).fill(0.25)); expect(look(60).every((d) => d === 0)).toBe(true); } fleet.update!(f); expect(look(64.5)).toEqual(Array(n).fill(0)); expect(look(64)).toEqual([]);
+  });
+
+  it('shows whoever follows in the inside mirror, and only while somebody looks into it', () => {
+    const pen: any = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : () => pen), set: () => true }); vi.stubGlobal('document', { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) });
+    const none = () => (THREE as any).TSL.vec3(0), fleet = createFleet({ renderer: new Proxy({}, { get: () => () => null, set: () => true }), lamps: { add: () => new THREE.SpotLight(), power() {} }, mirror: { at: none }, probe: { env: none } } as unknown as Kit); vi.unstubAllGlobals();
+    // On Second Avenue, facing north: one car thirty metres behind, one as far ahead.
+    const x = START.x; fleet.park([{ kind: 1, x, z: 150, yaw: 0, seed: 1 }, { kind: 1, x, z: 90, yaw: 0, seed: 2 }]); const back = new THREE.PerspectiveCamera(14, 3.6, 0.5, 900); back.coordinateSystem = THREE.WebGPUCoordinateSystem; back.layers.set(LAYER.ALL); back.layers.enable(LAYER.REAR); back.position.set(x, 1.2, 120); back.rotation.y = Math.PI; back.updateProjectionMatrix(); back.updateMatrixWorld();
+    const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(back.projectionMatrix, back.matrixWorldInverse), back.coordinateSystem), at = new THREE.Vector3(x, 1.2, 120), f = { dt: 1 / 60, t: 0, eye: at, focus: at, rear: null } as unknown as Frame, scene = new THREE.Scene();
+    const drawn = () => { const out: number[] = []; for (const o of fleet.object.children as (THREE.Mesh & { count: number })[]) { (o.onBeforeRender as unknown as (...a: unknown[]) => void)(null, scene, back); const a = o.geometry.getAttribute('iAt'); for (let i = 0; i < o.count; i++) out.push(a.getY(i)); } return out; };
+    fleet.update!(f); expect(drawn()).toEqual([]); f.rear = seen; fleet.update!(f); expect(drawn()).toEqual([150]); f.rear = null; fleet.update!(f); expect(drawn()).toEqual([]);
   });
 
   it('keeps the worst view inside 700,000 triangles', () => {

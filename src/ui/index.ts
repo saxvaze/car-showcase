@@ -12,7 +12,7 @@ export interface UiEvents {
   car(id: string): void; paint(id: string): void; view(name: ViewName): void;
   toMaps(): void; toGarage(): void; drive(mapId: string): void;
   resume(): void; quit(): void; quality(q: Quality): void; volume(v: number): void; menu(): void;
-  /** Picked in the menu: chase, low, bonnet or cinema. The row is only shown when somebody listens. */
+  /** Picked in the menu: chase, low, bonnet, cabin or cinema. The row is only shown when somebody listens. */
   camera(name: string): void;
 }
 export interface HudState { kmh: number; gear: string | number; /** How many gears the driver changes by hand; none for an automatic. */ stick?: number; place: string; camera?: string; cinema?: boolean; lights?: boolean; /** One line to say now; null for none. */ hint?: string | null }
@@ -20,7 +20,7 @@ type Screen = 'opening' | 'title' | 'garage' | 'maps' | 'loading' | 'hud' | 'pro
 
 const VIEWS: [ViewName, string][] = [['whole', 'Whole car'], ['front', 'Front'], ['fins', 'Fins'], ['wheel', 'Wheel'], ['cabin', 'Cabin']];
 const QUALITIES: [Quality, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
-const CAMERAS: [string, string][] = [['chase', 'Chase'], ['low', 'Low'], ['bonnet', 'Bonnet'], ['cinema', 'Cinema']];
+const CAMERAS: [string, string][] = [['chase', 'Chase'], ['low', 'Low'], ['bonnet', 'Bonnet'], ['cabin', 'Cabin'], ['cinema', 'Cinema']];
 /** Maps that have a drawn plan. */
 const PLANS: Record<string, () => Plan> = { midnight: drawPlan, country: drawRoad };
 /** Height of the name on the title, in rem; the style sheet has the same. */

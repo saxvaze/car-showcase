@@ -21,13 +21,14 @@ export const RECIPES: Recipe[] = [
 export const swatches = (list: Recipe[]): Paint[] => list.map(({ id, name, swatch, second }) => ({ id, name, swatch, second }));
 
 /** What differs from car to car; see `Design`. */
-interface Dress { paints: Recipe[]; art: THREE.Texture; hide: [number, number, number] }
+interface Dress { paints: Recipe[]; art: THREE.Texture; hide: [number, number, number]; /** Where the lit dials are. */ dials: readonly [number, number, number] }
 
 /**
  * The vertex attribute `tag` (x, y, z, w) means something else on every part:
  * - paint: metres to the nearest gap between panels, negative inside a panel's outline (the shader draws the groove where the sign changes; 1 is far away), shade 0..1 (1 is open), metres inside the second colour (0 or less is the first), -
  * - chrome: roughness added, -, -, -
- * - dark: colour as linear r, g, b, and roughness
+ * - dark: colour as linear r, g, b, and roughness; added to that what it is made of (`KIND`)
+ * - helm: the same, and less than 0 is bright metal of that roughness
  * - hide: brightness, how deep the pleats are 0..1 (they run along uv.x in metres), shade 0..1, -
  * - glass: tint 0..1, -, -, -
  * - lamps: which one (`LAMP`), for the parking lamp 1 if it is also the indicator and 0.5 if not, -, -; uv -1..1 across the lens
@@ -35,6 +36,8 @@ interface Dress { paints: Recipe[]; art: THREE.Texture; hide: [number, number, n
  * - decal: how much it glows with the headlamps on 0..1 (0 is stamped metal), -, -, -; uv into the picture
  */
 const tag: N = attribute('tag', 'vec4');
+/** What a dark part or the steering wheel is made of: a whole number on top of its roughness. 0 is smooth. */
+export const KIND = { carpet: 1, vinyl: 2, wood: 3, cloth: 4 } as const;
 /** 1 below `a`, 0 above `b`. (smoothstep with its ends swapped is undefined on some graphics chips.) */
 const fall = (a: N, b: N, x: N): N => smoothstep(a, b, x).oneMinus();
 /** A small tilt from car space to view space, keeping its length: three's own helper normalises, and a zero tilt becomes NaN. */
@@ -47,12 +50,22 @@ const tilted = Fn(([hx, hy, n]: N) => {
 const bent = (height: N, n: N): N => tilted(height.dFdx(), height.dFdy(), n);
 const hash3 = Fn(([p]: N) => { const q = fract(vec3(p).mul(vec3(0.1031, 0.103, 0.0973))).toVar(); q.addAssign(dot(q, q.yxz.add(33.33))); return fract(q.xxy.add(q.yxx).mul(q.zyx)); });
 
+/** What the trim of a cabin looks like close by: how its colour changes, how high it stands, how rough it is. All of it fades before it gets finer than a pixel. */
+const trim = () => {
+  const p = positionLocal, wide = p.fwidth().length(), kind = floor(tag.w.max(0).add(1e-3)), is = (k: number) => kind.sub(k).abs().lessThan(0.5), sharp = fall(0.0007, 0.0024, wide), fine = fall(0.0004, 0.0012, wide);
+  // Carpet: short loops in every direction. Vinyl: pressed grain. Wood: long lines that run round the rim (uv.x once round, uv.y round its thickness). Cloth: a close weave.
+  const loops = mx_noise_vec3(p.mul(520)).toVar(), tuft = mx_noise_vec3(p.mul(150)).x, grain = mx_noise_vec3(p.mul(430)).x.toVar(), turn = uv().y.mul(Math.PI * 2), fibre = mx_noise_vec3(vec3(uv().x.mul(9), sin(turn).mul(3.2), sin(turn.add(Math.PI / 2)).mul(3.2))).x.mul(9), line = sin(fibre).mul(0.5).add(0.5), pore = mx_noise_vec3(vec3(uv().x.mul(160), sin(turn).mul(26), sin(turn.add(Math.PI / 2)).mul(26))).x, weave = sin(p.x.mul(Math.PI * 2 / 0.0032)).mul(sin(p.z.mul(Math.PI * 2 / 0.0032)));
+  const tone = select(is(KIND.carpet), loops.x.mul(0.75).mul(sharp).add(tuft.mul(0.35)).add(1), select(is(KIND.vinyl), grain.mul(0.16).mul(fine).add(1), select(is(KIND.wood), line.mul(0.62).add(0.62).add(pore.mul(0.16)), select(is(KIND.cloth), weave.mul(0.14).mul(sharp).add(tuft.mul(0.1)).add(1), float(1)))));
+  const height = select(is(KIND.carpet), loops.y.mul(0.0011).mul(sharp), select(is(KIND.vinyl), grain.mul(0.00012).mul(fine), select(is(KIND.cloth), weave.mul(0.00012).mul(sharp), float(0))));
+  return { tone: tone.max(0.1), height, rough: fract(tag.w.max(0)).max(0.05) };
+};
+
 export interface Materials {
-  paint: THREE.Material; chrome: THREE.Material; dark: THREE.Material; hide: THREE.Material; glass: THREE.Material; lamps: THREE.Material; rubber: THREE.Material; decal: THREE.Material;
+  paint: THREE.Material; chrome: THREE.Material; dark: THREE.Material; hide: THREE.Material; helm: THREE.Material; needle: THREE.Material; glass: THREE.Material; lamps: THREE.Material; rubber: THREE.Material; decal: THREE.Material;
   setPaint(id: string): void; setLights(l: CarLights): void;
 }
 
-export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress): Materials {
+export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0], dials }: Dress): Materials {
   const env = () => kit.probe.env();
 
   // ---- paint
@@ -83,7 +96,10 @@ export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress):
   const chrome = new THREE.MeshStandardNodeMaterial({ metalness: 1 }); chrome.colorNode = vec3(0.71, 0.72, 0.735); chrome.roughnessNode = tag.x.add(0.045); chrome.envNode = env();
 
   // ---- black parts, carpet, lining: colour and roughness come with the vertices
-  const dark = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); dark.colorNode = tag.xyz; dark.roughnessNode = tag.w;
+  const made = trim(), dark = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); dark.colorNode = tag.xyz.mul(made.tone); dark.roughnessNode = made.rough; dark.normalNode = bent(made.height, normalView);
+
+  // ---- steering wheel: lacquer, wood and bright metal in one
+  const helm = new THREE.MeshPhysicalNodeMaterial({ clearcoatRoughness: 0.06 }), metalHere = tag.w.lessThan(0); helm.colorNode = tag.xyz.mul(made.tone); helm.metalnessNode = select(metalHere, float(1), float(0)); helm.roughnessNode = select(metalHere, tag.w.abs(), made.rough.add(0.12)); helm.clearcoatNode = select(metalHere, float(0), float(0.8)); helm.envNode = env();
 
   // ---- leather: fine grain, pleats where wanted
   const hide = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, side: THREE.DoubleSide });
@@ -126,8 +142,13 @@ export function materials(kit: Kit, { paints, art, hide: [r0, g0, b0] }: Dress):
   // ---- plates and dials
   const decal = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0 }); const ink = texture(art, uv()).rgb; decal.colorNode = ink; decal.emissiveNode = ink.mul(tag.x).mul(u.head.mul(0.75).add(0.02)); decal.normalNode = bent(ink.r.mul(0.0016).mul(tag.x.oneMinus()).mul(fall(0.0012, 0.004, positionLocal.fwidth().length())), normalView);
 
+  // ---- hands of the dials: orange, lit with the lamps
+  // The dials light the cabin a little, as they do at night: without that the roof over them would be a black hole.
+  const spill = vec3(1, 0.78, 0.55).mul(u.head).mul(positionLocal.sub(vec3(...dials)).length().pow(2).mul(-0.55).exp()).mul(0.045); dark.emissiveNode = tag.xyz.mul(made.tone).mul(spill); hide.emissiveNode = vec3(r0, g0, b0).mul(tag.x).mul(tag.z).mul(spill);
+  const needle = new THREE.MeshStandardNodeMaterial({ roughness: 0.4 }); needle.colorNode = mix(vec3(0.006), vec3(0.85, 0.16, 0.035), tag.x); needle.emissiveNode = vec3(1, 0.17, 0.03).mul(tag.x).mul(u.head.mul(0.85).add(0.03));
+
   return {
-    paint, chrome, dark, hide, glass, lamps, rubber, decal,
+    paint, chrome, dark, hide, helm, needle, glass, lamps, rubber, decal,
     setPaint(id) { const p = paints.find((x) => x.id === id) ?? paints[0]; face.value.set(p.face); edge.value.set(p.edge); spark.value.set(p.flake); metal.value = p.metal; rough.value = p.rough; second.value.set(p.second ?? p.face); },
     setLights(l) { u.head.value = l.head ? 1 : 0; u.tail.value = l.head ? 1 : 0; u.brake.value = l.brake ? 1 : 0; u.reverse.value = l.reverse ? 1 : 0; u.left.value = l.left ? 1 : 0; u.right.value = l.right ? 1 : 0; },
   };

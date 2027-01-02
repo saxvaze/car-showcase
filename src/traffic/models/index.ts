@@ -37,8 +37,8 @@ function geometry(m: Model): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); g.setAttribute('info', new THREE.BufferAttribute(new Float32Array(m.info), 4)); g.setAttribute('more', new THREE.BufferAttribute(new Float32Array(m.more), 4)); g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(m.idx), 1) : new THREE.BufferAttribute(new Uint16Array(m.idx), 1)); return g;
 }
 
-type Pass = 'eye' | 'mirror' | 'shadow' | 'probe';
-const passOf = (scene: THREE.Scene, camera: THREE.Camera): Pass => (scene.overrideMaterial ? 'shadow' : camera.layers.mask === 1 << LAYER.PROBE ? 'probe' : camera.layers.isEnabled(LAYER.FINE) ? 'eye' : 'mirror');
+type Pass = 'eye' | 'mirror' | 'rear' | 'shadow' | 'probe';
+const passOf = (scene: THREE.Scene, camera: THREE.Camera): Pass => (scene.overrideMaterial ? 'shadow' : camera.layers.mask === 1 << LAYER.PROBE ? 'probe' : camera.layers.isEnabled(LAYER.FINE) ? 'eye' : camera.layers.isEnabled(LAYER.REAR) || camera.layers.isEnabled(LAYER.BACK) ? 'rear' : 'mirror');
 const CAR = ['iAt', 'iWas', 'iPaint', 'iLamp', 'iMisc'];
 
 export function createFleet(kit: Kit): Fleet {
@@ -57,6 +57,8 @@ export function createFleet(kit: Kit): Fleet {
   // One list for the eye, one for the mirror (nearest first, near ones too), one for shadows and the probe (nearest to the player's car first).
   const farG = list(), farBlock = new Block(CAR, SEEN, [farG]); let farCount = 0; mesh(farG, mat.low, (p) => (p === 'eye' ? farCount : 0)).receiveShadow = true;
   const wetG = list(), wetBlock = new Block(CAR, WET, [wetG]); let wetCount = 0; mesh(wetG, mat.low, (p) => (p === 'mirror' ? wetCount : 0));
+  // And one for the inside mirror of the car: whoever follows it.
+  const rearG = list(), rearBlock = new Block(CAR, WET, [rearG]); let rearCount = 0, rear: THREE.Frustum | null = null; mesh(rearG, mat.low, (p) => (p === 'rear' ? rearCount : 0)); const ball = new THREE.Sphere(new THREE.Vector3(), 12);
   const castG = list(), castBlock = new Block(CAR, CAST, [castG]); let castCount = 0; const cast = mesh(castG, mat.low, (p) => (p === 'shadow' ? castCount : p === 'probe' ? Math.min(castCount, 12) : 0)); cast.castShadow = true; cast.layers.enable(LAYER.PROBE);
   const blobG = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobBlock = new Block(['iAt', 'iSize'], SEEN, [blobG]); let blobCount = 0; const blob = mesh(blobG, mat.blob, (p) => (p === 'eye' ? blobCount : 0)); blob.renderOrder = -1;
 
@@ -74,7 +76,7 @@ export function createFleet(kit: Kit): Fleet {
   /** The camera as it really is in this picture. If it has jumped, the lists are made again before anything is drawn. */
   function look(c: THREE.Camera) { c.getWorldDirection(dir); was.setFromMatrixPosition(c.matrixWorld); if (dir.dot(ahead) < 0.985 || was.distanceToSquared(eye) > 4) { ahead.copy(dir); eye.copy(was); sort(); fill(); } }
 
-  const alive: Unit[] = [], shade: Unit[] = []; let nearSet: Unit[][] = KINDS.map(() => []);
+  const alive: Unit[] = [], shade: Unit[] = [], after: Unit[] = []; let nearSet: Unit[][] = KINDS.map(() => []);
   /** Hidden from nose to tail, with room for what eye and car move until somebody looks again. */
   function behind(c: Unit) {
     for (let k = -1; k <= 1; k++) { const x = c.x - Math.sin(c.yaw) * 5 * k, z = c.z - Math.cos(c.yaw) * 5 * k; let shut = false; for (const w of HOUSES) if (blocked(eye.x, eye.z, x, z, w, 2)) { shut = true; break; } if (!shut) return false; }
@@ -88,6 +90,7 @@ export function createFleet(kit: Kit): Fleet {
     // From the street, houses hide most of the city's cars. They keep their lights, which shine round the corner.
     for (const c of alive) c.seen = eye.y > 12 || !behind(c);
     for (const c of alive) { if (!c.seen) { c.close = false; continue; } c.close = c.far < reach + (c.close ? 2 : 0) && n < MOST; if (c.close) { nearSet[c.kind].push(c); n++; } else if (order.length < SEEN) order.push(c); }
+    after.length = 0; if (rear) { for (const c of cars) { ball.center.set(c.x, 0.8, c.z); if (c.far < 200 && rear.intersectsSphere(ball) && !behind(c)) after.push(c); } after.sort((a, b) => a.far - b.far); after.length = Math.min(after.length, WET); }
     shade.length = 0; for (const c of cars) if (Math.hypot(c.x - focus.x, c.z - focus.z) < 26) shade.push(c); shade.sort((a, b) => Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z)); shade.length = Math.min(shade.length, CAST);
   }
   const write = (b: Block, i: number, c: Unit) => { b.put(i, c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw), c.px, c.pz, Math.cos(c.pyaw), Math.sin(c.pyaw), c.paint[0], c.paint[1], c.paint[2], c.paint[3], c.moves ? 1 : 0, c.stop, c.left, c.right, c.moves ? 1 : 0, c.free, c.seed, c.kind); };
@@ -97,6 +100,7 @@ export function createFleet(kit: Kit): Fleet {
     wheelCount = w; spun.sent();
     let i = 0; for (const c of order) write(farBlock, i++, c); farCount = i; farBlock.sent();
     wetCount = 0; for (const c of alive) { if (wetCount >= WET) break; if (c.seen) write(wetBlock, wetCount++, c); } wetBlock.sent();
+    rearCount = rear ? after.length : 0; for (let j = 0; j < rearCount; j++) write(rearBlock, j, after[j]); if (rearCount) rearBlock.sent();
     shade.forEach((c, j) => write(castBlock, j, c)); castCount = shade.length; castBlock.sent();
     let b = 0; for (const c of alive) { if (c.far > 90 || b >= SEEN) break; if (c.seen) blobBlock.put(b++, c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw), hull[c.kind].halfW, hull[c.kind].halfL, 0, 0); } blobCount = b; blobBlock.sent();
   }
@@ -128,7 +132,7 @@ export function createFleet(kit: Kit): Fleet {
     update(f: Frame) {
       eye.copy(f.eye); focus.copy(f.focus); const k = clamp(f.dt * 14, 0, 1);
       for (const c of cars) if (c.pushed && !c.moves) { if (!c.placed) { hold(c); c.pushed = false; } c.placed = false; } else if (c.moves) { if (!c.placed) hold(c); c.placed = false; c.stop += ((c.wantStop ? 1 : 0) - c.stop) * k; c.left += ((c.wantLeft ? 1 : 0) - c.left) * k; c.right += ((c.wantRight ? 1 : 0) - c.right) * k; }
-      if (tick++ % 6 === 0) sort(); fill(); light(f.dt);
+      const was = rear; rear = f.rear ?? null; if (tick++ % 6 === 0 || !was !== !rear) sort(); fill(); light(f.dt);
     },
   };
 }

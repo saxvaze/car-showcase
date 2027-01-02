@@ -19,7 +19,7 @@ export const pose = (): Pose => ({ lean: 0, sink: 0, pitch: 0, roll: 0, twist: 0
 
 type M = Float64Array;
 /** Rotation about x, then z, then y: nod, lean, turn. */
-function euler(o: M, i: number, x: number, y: number, z: number) {
+export function euler(o: M, i: number, x: number, y: number, z: number) {
   const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
   o[i] = cy * cz; o[i + 1] = -cy * sz * cx + sy * sx; o[i + 2] = cy * sz * sx + sy * cx; o[i + 3] = sz; o[i + 4] = cz * cx; o[i + 5] = -cz * sx; o[i + 6] = -sy * cz; o[i + 7] = sy * sz * cx + cy * sx; o[i + 8] = -sy * sz * sx + cy * cx;
 }
@@ -52,7 +52,7 @@ interface Chain { bones: number[]; rest: V3[]; p: Float64Array; q: Float64Array;
 
 /** One figure: solves where every bone is and lets cloth, hair and bags follow by their own weight. */
 export class Body {
-  readonly R = new Float64Array(BONES * 9); readonly P = new Float64Array(BONES * 3); private size = new Float64Array(BONES).fill(1);
+  readonly R = new Float64Array(BONES * 9); readonly P = new Float64Array(BONES * 3); protected size = new Float64Array(BONES).fill(1);
   private cloth = new Float64Array(PANELS * (PIECES + 1) * 3); private before = new Float64Array(PANELS * (PIECES + 1) * 3); private fresh = true; private chains: Chain[] = []; private high = 0; private hy = 0;
   constructor(readonly b: Bones, readonly scale: number, readonly kind: string) {
     const c = (names: Bone[], end: V3, hold: Bone, stiff: number, drag: number, keep = 0) => { const rest = names.map((n) => b.fr.at[n]); rest.push([rest[rest.length - 1][0] + end[0], rest[rest.length - 1][1] + end[1], rest[rest.length - 1][2] + end[2]]); this.chains.push({ bones: names.map((n) => B[n]), rest, p: new Float64Array(rest.length * 3), q: new Float64Array(rest.length * 3), stiff, drag, hold: B[hold], keep }); };
@@ -61,11 +61,11 @@ export class Body {
     if (kind === 'overcoat') c(['prop'], [0, -0.6, 0], 'handL', 0, 7);
   }
 
-  private follow(child: number, parent: number) { const { R, P } = this, a = this.b.at, s = this.scale, x = (a[child * 3] - a[parent * 3]) * s, y = (a[child * 3 + 1] - a[parent * 3 + 1]) * s, z = (a[child * 3 + 2] - a[parent * 3 + 2]) * s, r = parent * 9; P[child * 3] = P[parent * 3] + R[r] * x + R[r + 1] * y + R[r + 2] * z; P[child * 3 + 1] = P[parent * 3 + 1] + R[r + 3] * x + R[r + 4] * y + R[r + 5] * z; P[child * 3 + 2] = P[parent * 3 + 2] + R[r + 6] * x + R[r + 7] * y + R[r + 8] * z; }
-  private bend(child: number, parent: number, x: number, y: number, z: number) { this.follow(child, parent); euler(U, 0, x, y, z); times(this.R, child * 9, this.R, parent * 9, U, 0); }
-  private same(child: number, parent: number) { this.follow(child, parent); for (let i = 0; i < 9; i++) this.R[child * 9 + i] = this.R[parent * 9 + i]; }
+  protected follow(child: number, parent: number) { const { R, P } = this, a = this.b.at, s = this.scale, x = (a[child * 3] - a[parent * 3]) * s, y = (a[child * 3 + 1] - a[parent * 3 + 1]) * s, z = (a[child * 3 + 2] - a[parent * 3 + 2]) * s, r = parent * 9; P[child * 3] = P[parent * 3] + R[r] * x + R[r + 1] * y + R[r + 2] * z; P[child * 3 + 1] = P[parent * 3 + 1] + R[r + 3] * x + R[r + 4] * y + R[r + 5] * z; P[child * 3 + 2] = P[parent * 3 + 2] + R[r + 6] * x + R[r + 7] * y + R[r + 8] * z; }
+  protected bend(child: number, parent: number, x: number, y: number, z: number) { this.follow(child, parent); euler(U, 0, x, y, z); times(this.R, child * 9, this.R, parent * 9, U, 0); }
+  protected same(child: number, parent: number) { this.follow(child, parent); for (let i = 0; i < 9; i++) this.R[child * 9 + i] = this.R[parent * 9 + i]; }
   /** A joint bone half way between its neighbours. */
-  private half(j: number, a: number, b: number) { const R = this.R; for (let i = 0; i < 3; i++) this.P[j * 3 + i] = this.P[b * 3 + i]; const m = N1; for (let i = 0; i < 9; i++) m[i] = R[a * 9 + i] + R[b * 9 + i]; tripod(N2, 0, m[0], m[3], m[6], m[1], m[4], m[7]); for (let r = 0; r < 3; r++) { R[j * 9 + r * 3] = N2[r]; R[j * 9 + r * 3 + 1] = N2[3 + r]; R[j * 9 + r * 3 + 2] = N2[6 + r]; } }
+  protected half(j: number, a: number, b: number) { const R = this.R; for (let i = 0; i < 3; i++) this.P[j * 3 + i] = this.P[b * 3 + i]; const m = N1; for (let i = 0; i < 9; i++) m[i] = R[a * 9 + i] + R[b * 9 + i]; tripod(N2, 0, m[0], m[3], m[6], m[1], m[4], m[7]); for (let r = 0; r < 3; r++) { R[j * 9 + r * 3] = N2[r]; R[j * 9 + r * 3 + 1] = N2[3 + r]; R[j * 9 + r * 3 + 2] = N2[6 + r]; } }
 
   /** `x`, `z`, `yaw` is the body on the ground, `g` its feet. */
   solve(x: number, z: number, yaw: number, g: Gait, legs: Legs, p: Pose, style: { sway: number; swing: number; bounce: number }, dt: number) {
@@ -105,7 +105,7 @@ export class Body {
   /** Forget how the cloth moved: after somebody was put somewhere else. */
   reset() { this.hold.L.k = this.hold.R.k = 0; this.fresh = true; this.cloth.fill(0); this.before.fill(0); for (const c of this.chains) { c.p.fill(0); c.q.fill(0); } }
 
-  private leg(q: 'L' | 'R', f: Foot, legs: Legs) {
+  protected leg(q: 'L' | 'R', f: Foot, legs: Legs) {
     const { R, P, b } = this, s = this.scale, th = B[`thigh${q}`], sh = B[`shin${q}`], ft = B[`foot${q}`], to = B[`toe${q}`]; this.follow(th, 0); const a = ankleOf(f, legs), L1 = b.fr.thigh * s, L2 = b.fr.shin * s;
     const hx = P[th * 3], hy = P[th * 3 + 1], hz = P[th * 3 + 2]; let dx = a[0] - hx, dy = a[1] - hy, dz = a[2] - hz, d = Math.hypot(dx, dy, dz); const most = (L1 + L2) * 0.9995; if (d > most) { const k = most / d; dx *= k; dy *= k; dz *= k; d = most; }
     // The knee looks where the foot points, mixed with where the hips point.
@@ -114,7 +114,7 @@ export class Body {
     P[ft * 3] = hx + dx * d; P[ft * 3 + 1] = hy + dy * d; P[ft * 3 + 2] = hz + dz * d; euler(R, ft * 9, -f.pitch, f.yaw, 0); this.follow(to, ft); euler(R, to * 9, f.pitch > 0 ? -f.pitch * (f.down ? 0.06 : 0.6) : -f.pitch, f.yaw, 0);
   }
 
-  private reachArm(q: 'L' | 'R', k: -1 | 1, a: Arm, beat: number) {
+  protected reachArm(q: 'L' | 'R', k: -1 | 1, a: Arm, beat: number) {
     const { R, P, b } = this, s = this.scale, up = B[`arm${q}`], fo = B[`fore${q}`], ha = B[`hand${q}`], cl = B[`clav${q}`], w = smooth(0, 1, a.reach); this.follow(up, cl); const L1 = b.fr.upper * s, L2 = b.fr.fore * s, ch = B.chest * 9;
     // Hanging: directions in the frame of the chest. The elbow bends more as the arm comes forward.
     const free = 1 - w, sw = a.swing + 0.33 * beat, ab = a.out, el = a.elbow + (0.16 * beat + 0.1 * Math.abs(beat)) * 1.0, ca = Math.cos(ab), u: V3 = [k * Math.sin(ab), -ca * Math.cos(sw), -ca * Math.sin(sw)], hint: V3 = [-k * 0.3, 0, -1];

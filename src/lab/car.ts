@@ -4,12 +4,13 @@ import type { LabPage } from './lab';
 import { Lab } from './lab';
 import { CARS } from '../car';
 import type { CarState } from '../core/types';
+import { PlayerCamera } from '../drive/cameras';
 // three's node types fight more than they help, so shader code is untyped on purpose.
 const { abs, faceDirection, fract, mix, reflectVector, select, smoothstep, vec3 } = TSL as any;
 
 /**
  * A car on its own: `&car=cobra-427`, the first one if left out. `&paint=black`, `&studio=1` strip lights over a dark floor, `&zebra=1` stripes that show every ripple,
- * `&back=1` surfaces that face the wrong way in pink, `&drive=1` rolls slowly past the lamps, `&lights=head,brake,left,reverse`.
+ * `&back=1` surfaces that face the wrong way in pink, `&drive=1` rolls slowly past the lamps, `&driver=0` leaves the driver out, `&cabin=1` looks out of the driver's eyes, with the inside mirror live, `&wheel=1` swings the steering wheel from side to side, `&lights=head,brake,left,reverse`.
  */
 const page: LabPage = async (engine) => {
   const q = new URLSearchParams(location.search), studio = q.has('studio'), lab = new Lab(engine, studio ? { sky: null } : {}), { world } = lab, { scene } = world;
@@ -27,6 +28,7 @@ const page: LabPage = async (engine) => {
     only(new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#17181b', roughness: 0.8 })));
   }
   const t0 = performance.now(), entry = CARS.find((c) => c.id === (q.get('car') ?? CARS[0].id))!, car = await entry.build(world.kit); console.warn(`car built in ${(performance.now() - t0).toFixed(0)} ms`);
+  if (q.get('driver') !== '0') await car.board?.();
   car.setPaint(q.get('paint') ?? 'ruby'); world.probe.hide(car.root); scene.add(car.root);
   const on = (q.get('lights') ?? 'head').split(','); car.setLights({ head: on.includes('head'), brake: on.includes('brake'), reverse: on.includes('reverse'), left: on.includes('left'), right: on.includes('right') });
   // A little behind the lenses, as in the city: right on them it would light the lens itself.
@@ -38,10 +40,13 @@ const page: LabPage = async (engine) => {
     car.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (q.has('back') ? !['dark', 'hide', 'glass'].includes(m.name) : m.name === 'paint')) m.material = look; });
   }
   const state: CarState = { position: car.root.position, yaw: 0, speed: 0, steer: Number(q.get('steer') ?? 0), spin: 0.4, pitch: 0, roll: 0, heave: 0, throttle: 0, brake: 0, reverse: false, rpm: 0.2, gear: 1 };
-  car.pose(state); Object.assign(window, { car, state });
+  car.pose(state); world.frame.car = state; Object.assign(window, { car, state });
+  const cam = new PlayerCamera(); cam.mode = 'cabin'; cam.anchors = car.anchors; if (q.has('cabin')) { car.inside?.(true); world.rear.watch(car.mirror ?? null); world.camera.near = 0.12; }
   lab.onFrame = (dt, t) => {
     if (q.has('drive')) { state.speed = 5; const z = 16 - ((t * 5) % 34); state.spin += (state.speed * dt) / car.size.wheelRadius; car.root.position.z = z; state.roll = Math.sin(t * 0.9) * 0.012; state.pitch = Math.sin(t * 1.3) * 0.006; car.pose(state); }
-    world.frame.focus.copy(car.root.position);
+    if (q.has('wheel')) state.steer = Math.sin(t * 1.6) * 0.5;
+    car.pose(state); car.update?.(world.frame); world.frame.focus.copy(car.root.position);
+    if (q.has('cabin')) cam.update(dt, state, world.camera, world.frame);
   };
   lab.look([4.5, 1.5, 6], [0, 0.7, 0], 35);
   return lab;

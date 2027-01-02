@@ -66,13 +66,18 @@ describe('the driving cameras', () => {
     const s = road(14); const { e } = open('chase', s, 1.6, () => { s.yaw = 0.7; s.speed = 16 * Math.cos(0.7); s.slide = -16 * Math.sin(0.7); });
     const off = turn(0, headOf(e, s)); expect(off).toBeGreaterThan(0.15); expect(off).toBeLessThan(0.55);
   });
+  it('sits exactly where the eyes of the driver are, however the car leans, and looks into the bend', () => {
+    const s = road(12), eye = new THREE.Vector3(-0.43, 1.185, 0.28), cam = new PlayerCamera(), e = lens(), f = frame(s), car = new THREE.Group(), body = new THREE.Group(), want = new THREE.Vector3(); car.add(body); cam.mode = 'cabin'; cam.anchors = { eye }; s.lie = { pitch: 0.12, roll: -0.05 }; s.yaw = 0.8; s.pitch = 0.03; s.roll = 0.04; s.heave = 0.02; s.steer = 0.3;
+    for (let i = 0; i < 90; i++) cam.update(H, s, e, f); car.position.copy(s.position); car.rotation.set(s.lie.pitch, s.yaw, -s.lie.roll, 'YXZ'); body.rotation.set(s.pitch, 0, -s.roll, 'YXZ'); body.position.set(-Math.sin(s.roll) * 0.18, s.heave, 0); car.updateMatrixWorld(true);
+    expect(body.localToWorld(want.copy(eye)).distanceTo(e.position)).toBeLessThan(0.002); const look = e.getWorldDirection(new THREE.Vector3()), off = turn(s.yaw, Math.atan2(-look.x, -look.z)); expect(off).toBeGreaterThan(0.05); expect(off).toBeLessThan(0.15);
+  });
   it('watches a full spin calmly', () => {
     for (const mode of ['chase', 'low'] as const) { const s = road(18), course = s.yaw; let was = NaN, most = 0, hop = 0; const at = new THREE.Vector3(); const cam = new PlayerCamera(), e = lens(), f = frame(s); cam.mode = mode;
       for (let i = 0; i < 240; i++) { if (i > 30 && i < 130) s.yaw += 4.2 * H; const off = turn(course, s.yaw), v = i < 130 ? 18 : Math.max(0, 18 - (i - 130) * 0.3); s.speed = v * Math.cos(off); s.slide = -v * Math.sin(off); roll(s, H); cam.update(H, s, e, f); const h = headOf(e, s); if (i > 32) { most = Math.max(most, Math.abs(turn(was, h)) / H); hop = Math.max(hop, at.distanceTo(e.position)); } was = h; at.copy(e.position); }
       expect(most, mode).toBeLessThan(mode === 'chase' ? 2.3 : 3); expect(hop, mode).toBeLessThan(0.6); }
   });
   it('a blow shakes it a little, and only for a moment', () => {
-    for (const mode of ['chase', 'low', 'bonnet'] as const) { const a = road(), b = road(), A = open(mode, a, 1), B = open(mode, b, 1); b.bang = { n: 1, force: 20, x: b.position.x, z: b.position.z - 3, nx: 0.6, nz: 0.8, what: 'wall' }; let far = 0, bent = 0;
+    for (const mode of ['chase', 'low', 'bonnet', 'cabin'] as const) { const a = road(), b = road(), A = open(mode, a, 1), B = open(mode, b, 1); b.bang = { n: 1, force: 20, x: b.position.x, z: b.position.z - 3, nx: 0.6, nz: 0.8, what: 'wall' }; let far = 0, bent = 0;
       for (let i = 0; i < 60; i++) { A.cam.update(H, a, A.e, A.f); B.cam.update(H, b, B.e, B.f); const d = A.e.position.distanceTo(B.e.position), q = A.e.quaternion.angleTo(B.e.quaternion); far = Math.max(far, d); bent = Math.max(bent, q); if (i > 25) { expect(d).toBeLessThan(1e-4); expect(q).toBeLessThan(1e-3); } }
       expect(far, mode).toBeGreaterThan(0.015); expect(far, mode).toBeLessThan(0.061); expect(bent, mode).toBeLessThan(0.0175); }
   });

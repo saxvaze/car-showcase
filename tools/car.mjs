@@ -8,7 +8,7 @@ export default [
   [null, `${wait} app.go('garage'); app.ui.showCar(app.ui.data.cars.find((c) => c.id === '${id}'), true); await until(() => app.showCar.root.name === '${id}'); await wait(1200); return app.showCar.root.name`, { size: [1600, 900], wait: 300 }],
   view('whole'), view('front'), view('fins'), view('wheel'), view('cabin'),
   [null, `${wait} app.go('maps'); await wait(500); void app.enter(); await until(() => app.mode === 'drive'); await wait(600)`, { wait: 300 }],
-  ['chase', says, { key: 'w', hold: 5000, wait: 100 }], ['low', says, { key: 'c', wait: 900 }], ['bonnet', says, { key: 'c', wait: 900 }],
+  ['chase', says, { key: 'w', hold: 5000, wait: 100 }], ['low', says, { key: 'c', wait: 900 }], ['bonnet', says, { key: 'c', wait: 900 }], ['cabin', says, { key: 'c', wait: 900 }],
   ['film', says, { key: 'k', wait: 3500 }], [null, null, { key: 'k', wait: 300 }],
   ['photo', null, { key: 'p', wait: 900 }], ['photo-turned', null, { drag: [[800, 450], [1250, 470]], wait: 900 }],
 ];

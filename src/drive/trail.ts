@@ -157,7 +157,7 @@ export function createTrail(kit: Kit, day?: Daylight): Trail {
   const cloud = bakeTexture(kit.renderer, 256, vec4(pfbm(at, 4, 5).mul(0.9).add(0.5), pfbm(at.add(0.37), 9, 4).mul(0.9).add(0.5), 0, 1).clamp(0, 1));
   const smoke = new Row(MOST.smoke, CARD, smokeLook(now, cloud, red), 'tyre smoke'), marks = new Row(MOST.marks, [-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], trackLook(now, newest, cloud, day ? LASTS : TRACK.dry), 'tyre tracks'), sparks = new Row(MOST.sparks, CARD, sparkLook(now), 'sparks'), tracks = new Tracks(marks, day ? LASTS : TRACK.dry);
   // The tracks lie on the road, which the mirror does not show either.
-  marks.mesh.renderOrder = 1; marks.mesh.layers.set(LAYER.FINE); smoke.mesh.renderOrder = 5; sparks.mesh.renderOrder = 6; object.add(marks.mesh, smoke.mesh, sparks.mesh);
+  marks.mesh.renderOrder = 1; marks.mesh.layers.set(LAYER.FINE); marks.mesh.layers.enable(LAYER.REAR); smoke.mesh.renderOrder = 5; sparks.mesh.renderOrder = 6; object.add(marks.mesh, smoke.mesh, sparks.mesh);
 
   // The group and not the list: it also holds the lamps that stand in for the nearest ones to throw a shadow.
   const lamps = (kit.lamps as unknown as { group?: THREE.Group }).group?.children ?? [], glow = new THREE.Vector3(); let look = -1;

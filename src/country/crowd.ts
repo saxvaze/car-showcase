@@ -44,7 +44,7 @@ export class Crowd implements Part {
     const near = Math.min(1.15, Math.max(0.4, Math.tan((camera.fov * Math.PI) / 360) / 0.414)); lens.value = near;
     const last = levels[levels.length - 1].until * this.reach;
     for (let i = 0; i < d.length; i += 8) {
-      const x = d[i] - eye.x, z = d[i + 2] - eye.z, y = d[i + 1] - eye.y, off = Math.sqrt(x * x + y * y + z * z); if (off > last) continue; const k = d[i + 3]; ball.center.set(d[i], d[i + 1] + kind.middle * k, d[i + 2]); ball.radius = kind.radius * k; if (!this.frustum.intersectsSphere(ball)) continue; this.drawn++;
+      const x = d[i] - eye.x, z = d[i + 2] - eye.z, y = d[i + 1] - eye.y, off = Math.sqrt(x * x + y * y + z * z); if (off > last) continue; const k = d[i + 3]; ball.center.set(d[i], d[i + 1] + kind.middle * k, d[i + 2]); ball.radius = kind.radius * k; if (!this.frustum.intersectsSphere(ball) && !f.rear?.intersectsSphere(ball)) continue; this.drawn++;
       for (let n = 0; n < lots.length; n++) { const until = (levels[n].until * this.reach) / (n + 1 < lots.length ? near : 1), soft = until * (1 - BLEND); if (off < until) { const out = off > soft ? (off - soft) / (until - soft) : 0; this.put(lots[n], i, out); if (out > 0 && n + 1 < lots.length) this.put(lots[n + 1], i, out - 1); break; } }
     }
     for (const l of lots) this.send(l);

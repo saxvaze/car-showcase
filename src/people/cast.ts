@@ -18,15 +18,15 @@ export interface Kind {
   build(cut: Cut): void; looks: Look[];
 }
 
-const SKIN = { fair: '#cb9f8a', rose: '#bf917e', olive: '#a67d64', tan: '#86604a', brown: '#5f4133', deep: '#3a281f' };
-const person = (skin: string, hair: string, eye: string): Partial<Record<Slot, Stuff>> => ({ skin: { color: skin, rough: 0.62, weave: 'skin', fine: 22, depth: 0.5 }, eye: { color: eye, rough: 0.05 }, hair: { color: hair, rough: 0.6, weave: 'hair', fine: 1, depth: 0.8 }, scalp: { color: hair, rough: 0.6, weave: 'hair', fine: 1, depth: 0.9 }, beard: { color: hair, rough: 0.6, weave: 'hair', fine: 1, depth: 0.8 }, lash: { color: '#0a0706', rough: 0.7, weave: 'hair', fine: 1, depth: 0 }, phone: { color: '#101114', rough: 0.25 }, screen: { color: '#bcd4ff', rough: 1.1 }, metal: { color: '#b9b2a4', rough: 0.28, metal: 1 } });
-const wool = (color: string, o: Partial<Stuff> = {}): Stuff => ({ color, rough: 0.86, weave: 'wool', fine: 5, depth: 0.7, crease: 0.55, creaseSize: 1.5, creases: 'soft', sheen: 0.35, ...o });
+export const SKIN = { fair: '#cb9f8a', rose: '#bf917e', olive: '#a67d64', tan: '#86604a', brown: '#5f4133', deep: '#3a281f' };
+export const person = (skin: string, hair: string, eye: string): Partial<Record<Slot, Stuff>> => ({ skin: { color: skin, rough: 0.62, weave: 'skin', fine: 22, depth: 0.5 }, eye: { color: eye, rough: 0.05 }, hair: { color: hair, rough: 0.6, weave: 'hair', fine: 1, depth: 0.8 }, scalp: { color: hair, rough: 0.6, weave: 'hair', fine: 1, depth: 0.9 }, beard: { color: hair, rough: 0.6, weave: 'hair', fine: 1, depth: 0.8 }, lash: { color: '#0a0706', rough: 0.7, weave: 'hair', fine: 1, depth: 0 }, phone: { color: '#101114', rough: 0.25 }, screen: { color: '#bcd4ff', rough: 1.1 }, metal: { color: '#b9b2a4', rough: 0.28, metal: 1 } });
+export const wool = (color: string, o: Partial<Stuff> = {}): Stuff => ({ color, rough: 0.86, weave: 'wool', fine: 5, depth: 0.7, crease: 0.55, creaseSize: 1.5, creases: 'soft', sheen: 0.35, ...o });
 const knit = (color: string, fine = 6, o: Partial<Stuff> = {}): Stuff => ({ color, rough: 0.92, weave: 'knit', fine, depth: 0.85, sheen: 0.3, ...o });
-const leather = (color: string, rough = 0.38): Stuff => ({ color, rough, weave: 'leather', fine: 9, depth: 0.5, crease: 0.35, creaseSize: 5 });
+export const leather = (color: string, rough = 0.38): Stuff => ({ color, rough, weave: 'leather', fine: 9, depth: 0.5, crease: 0.35, creaseSize: 5 });
 const twill = (color: string, o: Partial<Stuff> = {}): Stuff => ({ color, rough: 0.82, weave: 'denim', fine: 5, depth: 0.5, crease: 0.6, creaseSize: 1.9, creases: 'soft', ...o });
-const satin = (color: string): Stuff => ({ color, rough: 0.46, weave: 'satin', fine: 5, depth: 0.5, crease: 0.62, creaseSize: 1.9, sheen: 0.2 });
+export const satin = (color: string): Stuff => ({ color, rough: 0.46, weave: 'satin', fine: 5, depth: 0.5, crease: 0.62, creaseSize: 1.9, sheen: 0.2 });
 const ribbed = (color: string, fine = 5): Stuff => ({ color, rough: 0.9, weave: 'rib', fine, depth: 0.9, sheen: 0.25 });
-const plain = (color: string, rough = 0.7): Stuff => ({ color, rough, depth: 0.4 });
+export const plain = (color: string, rough = 0.7): Stuff => ({ color, rough, depth: 0.4 });
 
 /** The telephone, upright in front of the bone that holds it. The side with the picture looks back at its owner. */
 function phone(cut: Cut, fr: Frame3) {
@@ -35,7 +35,7 @@ function phone(cut: Cut, fr: Frame3) {
   cut.box(add(c, [0.02, 0.055, -0.0055]), [0.011, 0, 0], [0, 0.015, 0], [0, 0, 0.0016], 0, SLOT.metal, w());
 }
 /** What shows in the opening of a coat: the front of a jumper or a shirt. */
-function chest(cut: Cut, fr: Frame3, rings: Ring[], slot: Slot, from: number, to: number, wide = 1.2) {
+export function chest(cut: Cut, fr: Frame3, rings: Ring[], slot: Slot, from: number, to: number, wide = 1.2) {
   const k = fr.tall / 1.75, f = tailor(rings.map((r) => ({ ...r, y: r.y * k, z: (r.z ?? 0) * k, w: r.w * k, f: r.f * k, b: r.b * k }))), body = trunk(fr);
   cut.grid({ nu: 20, nv: 16, slot: SLOT[slot], from: (p) => [0, p[1], 0.02], at: (u, v) => { const a = lerp(-wide, wide, u), y = lerp(from, to, v); return f(a, y * k, cut.folds * 0.003 * fold(a * 5 + y * 40 + noise(a * 2, y * 8) * 3)); }, skin: body });
 }
@@ -72,7 +72,7 @@ function glasses(cut: Cut, h: Head) {
 /** Coarse drape: folds that open towards the hem. */
 const drape = (n: number, seed: number, from: number, to: number, deep: number) => (a: number, y: number) => { const t = clamp((from - y) / (from - to), 0, 1); return deep * t ** 1.25 * (0.62 * fold(a * n + 1.6 * noise(Math.sin(a) * 1.6, Math.cos(a) * 1.6, seed) + 0.5 * t) + 0.55 * noise(Math.sin(a) * 2.6, Math.cos(a) * 2.6 + y * 0.8, seed + 9)); };
 /** Pull lines and small bends of the upper body. */
-const tug = (seed: number, deep: number) => (a: number, y: number) => deep * (0.6 * fold(Math.abs(a) * 3.4 - y * 34 + 3 * noise(a * 1.4, y * 6, seed)) * bump(Math.abs(a), 1.25, 0.5) + 0.7 * noise(a * 2.2, y * 9, seed) + 0.5 * fold(y * 46 + a * 2 + 3 * noise(a, y * 7, seed + 2)) * bump(Math.abs(a), 1.6, 0.4) * smooth(1.3, 1.15, y));
+export const tug = (seed: number, deep: number) => (a: number, y: number) => deep * (0.6 * fold(Math.abs(a) * 3.4 - y * 34 + 3 * noise(a * 1.4, y * 6, seed)) * bump(Math.abs(a), 1.25, 0.5) + 0.7 * noise(a * 2.2, y * 9, seed) + 0.5 * fold(y * 46 + a * 2 + 3 * noise(a, y * 7, seed + 2)) * bump(Math.abs(a), 1.6, 0.4) * smooth(1.3, 1.15, y));
 
 // ---- a woman of about 30: long belted camel coat, scarf, boots ----
 const woman: Kind = (() => {

@@ -12,13 +12,13 @@ export function art(): THREE.CanvasTexture {
   g.fillStyle = '#c9ccd0'; g.fillRect(512, 0, 256, 97); g.fillStyle = '#0c1a3c'; g.fillRect(518, 6, 244, 85); g.fillStyle = '#eef0f2'; g.font = '800 italic 80px Arial, sans-serif'; g.fillText('427', 640, 52);
   // Round badge of our own: a coiled line in a ring.
   g.save(); g.translate(896, 128); g.fillStyle = '#d6d8db'; g.beginPath(); g.arc(0, 0, 127, 0, 7); g.fill(); g.fillStyle = '#0d2a66'; g.beginPath(); g.arc(0, 0, 108, 0, 7); g.fill(); g.strokeStyle = '#eef0f2'; g.lineWidth = 17; g.beginPath(); g.moveTo(38, -58); g.bezierCurveTo(-70, -80, -70, -2, 0, 0); g.bezierCurveTo(74, 4, 66, 84, -44, 60); g.stroke(); g.restore();
-  // Dials: white figures on black. Turning speed and road speed large, five small ones.
-  const dial = (x: number, y: number, r: number, marks: number, label: (i: number) => string, hand: number, name: string) => {
+  // Dials: white figures on black. Turning speed and road speed large, their hands are live (`dash.ts`); five small ones.
+  const dial = (x: number, y: number, r: number, marks: number, label: (i: number) => string, hand: number | null, name: string) => {
     g.save(); g.translate(x, y); g.fillStyle = '#060707'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.strokeStyle = g.fillStyle = '#e9efe6'; const from = Math.PI * 0.75, to = Math.PI * 2.25; g.font = `700 ${r * 0.2}px Arial, sans-serif`;
     for (let i = 0; i <= marks * 5; i++) { const a = from + ((to - from) * i) / (marks * 5), big = i % 5 === 0; g.lineWidth = big ? r * 0.035 : r * 0.015; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92); g.lineTo(Math.cos(a) * r * (big ? 0.78 : 0.85), Math.sin(a) * r * (big ? 0.78 : 0.85)); g.stroke(); if (big) g.fillText(label(i / 5), Math.cos(a) * r * 0.61, Math.sin(a) * r * 0.61); }
-    g.font = `600 ${r * 0.13}px Arial, sans-serif`; g.fillText(name, 0, r * 0.42); const a = from + (to - from) * hand; g.strokeStyle = '#ff6a35'; g.lineWidth = r * 0.04; g.beginPath(); g.moveTo(-Math.cos(a) * r * 0.15, -Math.sin(a) * r * 0.15); g.lineTo(Math.cos(a) * r * 0.76, Math.sin(a) * r * 0.76); g.stroke(); g.fillStyle = '#17181a'; g.beginPath(); g.arc(0, 0, r * 0.1, 0, 7); g.fill(); g.restore();
+    g.font = `600 ${r * 0.13}px Arial, sans-serif`; g.fillText(name, 0, r * 0.42); if (hand === null) { g.restore(); return; } const a = from + (to - from) * hand; g.strokeStyle = '#ff6a35'; g.lineWidth = r * 0.04; g.beginPath(); g.moveTo(-Math.cos(a) * r * 0.15, -Math.sin(a) * r * 0.15); g.lineTo(Math.cos(a) * r * 0.76, Math.sin(a) * r * 0.76); g.stroke(); g.fillStyle = '#17181a'; g.beginPath(); g.arc(0, 0, r * 0.1, 0, 7); g.fill(); g.restore();
   };
-  dial(128, 384, 124, 8, String, 0.1, 'RPM x 1000'); dial(384, 384, 124, 9, (i) => String(i * 20), 0.03, 'MPH'); ['OIL', 'WATER', 'AMPS'].forEach((n, i) => dial(576 + i * 128, 448, 60, 2, (k) => ['L', '', 'H'][k], 0.45 + i * 0.06, n));
+  dial(128, 384, 124, 8, String, null, 'RPM x 1000'); dial(384, 384, 124, 9, (i) => String(i * 20), null, 'MPH'); ['OIL', 'WATER', 'AMPS'].forEach((n, i) => dial(576 + i * 128, 448, 60, 2, (k) => ['L', '', 'H'][k], 0.45 + i * 0.06, n));
   // The grey of the wheels.
   g.fillStyle = '#8d9198'; g.fillRect(900, 330, 124, 118);
   g.fillStyle = '#fff'; g.font = '700 38px Arial, sans-serif'; g.textAlign = 'left'; g.letterSpacing = '12px'; g.fillText('BOULEVARD SPORT', 24, 560); g.fillText('8.15 - 15', 660, 560); g.letterSpacing = '0px';
