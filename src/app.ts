@@ -141,7 +141,7 @@ export class App {
     this.fade = Math.min(1, damp(this.fade, 1.02, 0.4, real));
     if (this.city && (this.mode === 'drive' || this.mode === 'photo' || this.mode === 'menu')) this.ride(real); else { const { garage } = this; this.showroom.update(real); garage.update(real); garage.world.view.u.fade.value = this.fade; garage.world.update(real); garage.world.render(real); }
     if (measure) { this.asking = true; engine.timer.end().then((r) => { this.gpu = r?.delta ?? null; this.asking = false; }, () => { this.asking = false; }); }
-    if (!this.finished) engine.ease = this.pace.update(dt, this.gpu);
+    if (!this.finished) engine.ease = this.pace.update(dt, this.gpu, this.beat.gap);
   }
 
   private ride(dt: number) {

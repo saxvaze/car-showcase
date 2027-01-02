@@ -137,6 +137,8 @@ const plane = (c: Car, x: number, z: number) => { const s = Math.sin(c.yaw), k =
 const sway = (t: number, k: number) => Math.sin(t * 1.9 + k) * 0.5 + Math.sin(t * 3.7 + k * 2.3) * 0.26 + Math.sin(t * 7.9 + k * 4.1) * 0.13 + Math.sin(t * 13.3 + k * 7.7) * 0.06;
 export const lensToFov = (mm: number) => (Math.atan(12 / mm) * 360) / Math.PI;
 
+/** A film smears what rushes past, and that is half of its speed. Whoever drives wants to see where the road goes: the looks of the maps have far less. */
+const SHUTTER = 0.7;
 /** A film crew around the car. Call `update` every frame between `start` and `stop`. */
 export class Cinema {
   /** What is running. */
@@ -185,6 +187,6 @@ export class Cinema {
     const fov = lensToFov(shot.lens * (shot.fixed ? 1 : 1 + 0.03 * ease(this.age / k.dur))); if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
     const sharp = pose.focus || far; look.focus.at = this.fresh ? sharp : damp(look.focus.at, sharp, 0.1, dt); look.focus.range = Math.max(1.6, look.focus.at * shot.deep); look.focus.size = shot.blur;
     // Between two takes nothing moves, so there is nothing to blur.
-    look.motionBlur = this.fresh ? 0 : this.kept!.blur; this.fresh = false;
+    look.motionBlur = this.fresh ? 0 : SHUTTER; this.fresh = false;
   }
 }
